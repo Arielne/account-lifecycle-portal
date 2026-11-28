@@ -50,7 +50,7 @@ compose.yaml, .env.example  biến Kafka và S3 cho backend
 docs/diagrams/        erd.drawio (cột và bảng mới), ảnh sơ đồ BPMN xuất từ Camunda Modeler
 ```
 
-- Chiều gọi theo `CLAUDE.md`: `ticket` → `account` → `customer`. `ticket` không gọi thẳng `customer`: mở tài khoản cho khách mới là một hàm của `account`, hàm đó gọi `customer` tạo hồ sơ. `ticket` đọc bảng `account`, `customer`, `employee`, `branch` bằng JOIN trong Mapper.
+- Chiều gọi giữa các module: `ticket` → `account` → `customer`. `ticket` không gọi thẳng `customer`: mở tài khoản cho khách mới là một hàm của `account`, hàm đó gọi `customer` tạo hồ sơ. `ticket` đọc bảng `account`, `customer`, `employee`, `branch` bằng JOIN trong Mapper.
 - Không module nào gọi `notification`: nó nhận sự kiện qua Kafka, rồi gọi Service của `ticket` để ghi "đã gửi mail".
 - Outbox nằm ở `common` (T2), để module nào cũng ghi được sự kiện trong transaction của mình mà không phải gọi `notification`.
 - Thư viện thêm vào `pom.xml`: `camunda-bpm-spring-boot-starter` 7.24, `camunda-bpm-assert` (test), `spring-kafka`, AWS SDK v2 `s3` (T6), module `kafka` và `minio` của Testcontainers (test). Kiểm `mvnw dependency:tree` xem bản MyBatis mà Camunda kéo theo có lệch bản của `mybatis-spring-boot-starter` không.
@@ -476,7 +476,6 @@ Chia 5 Pull Request, nhánh sau tạo khi PR trước đã merge:
 5. `feature/ticket-du-lieu-mau`: phiếu mẫu cho profile `demo`, tạo bằng code Java gọi đúng Service tạo và duyệt phiếu (`docs/modules/setup.md`), chỉ chạy khi chưa có phiếu nào; hỏi người dùng trước khi chạy trên Supabase.
 
 - Giữa PR 2 và PR 4, phiếu được duyệt dừng ở Đã duyệt vì chưa có phần gửi mail; tài khoản vẫn đổi trạng thái đúng.
-- Phần cho Claude Code trên máy, không lên Git: thêm dòng cho file này vào bảng "Đọc gì trước khi làm" của `CLAUDE.md`; sửa câu về Flyway theo T1; ghi vào `LEARNING.md` các kỹ thuật dùng lần đầu (Camunda embedded, BPMN, camunda-bpm-assert, State pattern, `SELECT ... FOR UPDATE`, `SKIP LOCKED`, Outbox, Kafka producer và consumer, `@Scheduled`, upload multipart, API S3, kiểm loại file bằng byte đầu, `TransactionSynchronization` cho file).
 
 ## 15. Xong khi
 
@@ -515,7 +514,7 @@ Nghiệp vụ và giao diện, người dùng chốt; đã ghi vào `docs/01-chu
 3. T3: audit cho bước hệ thống. `AuditNote` đang là bean `@RequestScope` và `AuditAspect` đọc request để lấy IP, người làm, nên luồng Kafka không ghi audit được. `AuditAspect` tự tạo `AuditNote` cho mỗi lần gọi (giữ trong `ThreadLocal`, xóa trong `finally`); không có request thì người làm, IP, mã request để rỗng và màn 3.5 hiện "Hệ thống".
 4. T4: đổi tên `ticket.approved_by` thành `reviewed_by`, thêm `reviewed_at`, vì cột này giữ cả người từ chối.
 5. T5: bảng `account_status_history` cho Vòng đời tài khoản, thay vì ghép từ `ticket` và `audit_log`.
-6. T6: thêm AWS SDK v2 `s3` để gọi API S3 của Supabase Storage (ghi thêm vào mục "Công nghệ" của `CLAUDE.md`); nhận dạng file bằng byte đầu, không thêm thư viện.
+6. T6: thêm AWS SDK v2 `s3` để gọi API S3 của Supabase Storage (ghi thêm vào danh sách công nghệ của dự án); nhận dạng file bằng byte đầu, không thêm thư viện.
 7. T7: tắt job executor của Camunda; mọi service task chạy đồng bộ, phần chạy tách sau giao cho Outbox và Kafka.
 8. T8: message catch event `mailSent`, để process instance kết thúc đúng lúc phiếu Hoàn tất thay vì kết thúc ngay sau khi ghi outbox.
 

@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * @KafkaListener: Spring Kafka tự đọc topic trong một luồng riêng và gọi method này cho từng message, lần lượt theo
  * thứ tự. Method ném lỗi thì Spring Kafka đọc lại đúng message đó và gọi lại sau (NotificationKafkaConfig).
  * Kafka giao "ít nhất một lần": phiếu đã Hoàn tất thì bỏ qua sự kiện duyệt tới lần hai, không gửi mail lần nữa.
- * notification chỉ đọc bảng của module khác (NotificationMapper) và gọi TicketService để ghi kết quả (CLAUDE.md).
+ * notification chỉ đọc bảng của module khác (NotificationMapper) và gọi TicketService để ghi kết quả, không tự ghi bảng của module khác.
  */
 @Component
 @RequiredArgsConstructor

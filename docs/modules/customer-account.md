@@ -40,7 +40,7 @@ frontend/src/
 - Route chi tiết không có trong menu nên phải tự bọc `RequireRole` với cùng role như màn danh sách; Admin gõ thẳng URL thì ra trang 403.
 - `SecurityConfig` thêm luật cho `/api/customers/**`, `/api/accounts/**` (chỉ `MAKER`, `CHECKER`) đặt trước luật chung `/api/**` đang cho cả `ADMIN`.
 
-- Chiều gọi theo `CLAUDE.md`: `account` → `customer`. `account` không gọi Service của `customer`; Mapper của `account` JOIN bảng `customer`, `branch`, `account_type`, `ticket` để đọc. Mapper của `customer` đọc bảng `account` để hiện Tag trạng thái.
+- Chiều gọi giữa các module: `account` → `customer`. `account` không gọi Service của `customer`; Mapper của `account` JOIN bảng `customer`, `branch`, `account_type`, `ticket` để đọc. Mapper của `customer` đọc bảng `account` để hiện Tag trạng thái.
 - Không ghi bảng nào, nên không có `@Audited` và không ghi Audit log, kể cả lượt tìm khách theo CCCD (C8).
 - `PersonalDataMasker` nằm ở `common` vì module phiếu, báo cáo sau này cũng dùng.
 
@@ -178,8 +178,6 @@ Chia 2 Pull Request (C6), nhánh sau tạo khi PR trước đã merge:
 1. `feature/account`: mục 3, mục 5, script index của mục 6, `SecurityConfig`, `AccountStatusTag`.
 2. `feature/customer`: mục 4, script tìm tên không dấu của mục 6, cột mới trong ERD; đổi ô Chủ tài khoản ở chi tiết tài khoản thành link.
 
-Phần cho Claude Code trên máy, không lên Git: thêm dòng cho file này vào bảng "Đọc gì trước khi làm" của `CLAUDE.md`; ghi vào `LEARNING.md` các kỹ thuật dùng lần đầu (cột sinh sẵn `GENERATED ALWAYS AS`, Function `IMMUTABLE`, `strpos`, `Normalizer` NFC, `useSearchParams` của React Router).
-
 ## 9. Xong khi
 
 - Lan (Giao dịch viên) tìm "binh" ra Đỗ Thị Bình; tìm đúng 12 số CCCD ra 1 khách; CCCD, điện thoại, email luôn bị che, kể cả khi xem phản hồi API trong DevTools.
@@ -193,7 +191,7 @@ Phần cho Claude Code trên máy, không lên Git: thêm dòng cho file này v�
 
 1. C1: tìm theo CCCD gửi bằng POST, không đưa CCCD lên URL. Số CCCD trên URL sẽ nằm trong log của Nginx và lịch sử trình duyệt.
 2. C2: tìm tên không dấu bằng Function tự viết và cột sinh sẵn trong schema `app`, không dùng extension `unaccent`. Flyway chỉ quản lý schema `app`; hàm tự viết khai báo được `IMMUTABLE` nên dùng được cho cột sinh sẵn; dữ liệu mẫu nạp bằng SQL cũng tự có giá trị.
-3. C3: Lịch sử phiếu, Vòng đời, Mở bởi, Duyệt mở bởi để module phiếu làm. Theo `CLAUDE.md`, React lấy lịch sử phiếu từ API của `ticket`, mà module này chưa có; database cũng chưa có phiếu nào nên hiện rỗng là đúng dữ liệu.
+3. C3: Lịch sử phiếu, Vòng đời, Mở bởi, Duyệt mở bởi để module phiếu làm. Theo chiều gọi giữa các module, React lấy lịch sử phiếu từ API của `ticket`, mà module này chưa có; database cũng chưa có phiếu nào nên hiện rỗng là đúng dữ liệu.
 4. C4: che email giữ 3 ký tự đầu, ít hơn ví dụ trong bản thiết kế, để lộ ít thông tin hơn.
 5. C5: chi tiết khách hàng không hiện địa chỉ. Địa chỉ thường trú là thông tin cá nhân; màn này chỉ để tra cứu và không thao tác nào cần tới nó, nên backend không gửi xuống trình duyệt, cùng tinh thần QT-06. Bản thiết kế `ChiTietKhachHang` có ô Địa chỉ: không làm theo (chốt lại 14/11/2026; bản trước ghi nhầm là "theo bản thiết kế").
 6. C6: chia 2 Pull Request, tài khoản trước, vì tab Tài khoản của chi tiết khách hàng gọi API của tài khoản.
