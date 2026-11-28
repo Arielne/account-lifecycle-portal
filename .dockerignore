@@ -1,9 +1,7 @@
 # Những thứ không gửi vào Docker khi build image (compose.yaml build ở gốc repo).
-# .env chứa mật khẩu; node_modules, dist, target là kết quả build, trong image sẽ tạo lại.
-.env
-.env.*
-.git
-.claude
+# Tệp, thư mục ẩn ở gốc repo (.env chứa mật khẩu, .git, cấu hình công cụ trên máy) không cần cho bản build;
+# node_modules, dist, target là kết quả build, trong image sẽ tạo lại.
+.*
 docs
 **/node_modules
 **/dist

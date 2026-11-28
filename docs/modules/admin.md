@@ -41,7 +41,7 @@ docker/keycloak/import/alp-realm.json   thêm quyền view-realm cho alp-admin (
 compose.yaml                            backend: secret của alp-admin, địa chỉ Mailpit
 ```
 
-- Chiều gọi theo bảng module trong `CLAUDE.md`: `auth` → `employee` → `catalog`; module nào cũng gọi được `common`.
+- Chiều gọi giữa các module: `auth` → `employee` → `catalog`; module nào cũng gọi được `common`.
 - Không module nào gọi thẳng `audit`. Service chỉ gắn `@Audited` và ghi nội dung vào `AuditNote` (cả hai nằm ở `common`); phần lưu do `AuditAspect` làm.
 - Không thêm bảng: dùng `account_type`, `branch`, `employee`, `audit_log` đã có. Thêm 3 script Flyway đổi cột: V7 (`employee.sessions_invalid_before`), V8 (nới `audit_log.object_id` lên 150 ký tự), V9 (`audit_log.object_employee_id`).
 
@@ -205,7 +205,7 @@ Mỗi lần ghi lên KeyCloak, Service đăng ký luôn việc làm ngược l�
 
 ### Gọi Admin API
 
-- Dùng thư viện `keycloak-admin-client` bản 26.0.x (B1); ghi thêm thư viện này vào mục "Công nghệ" của `CLAUDE.md`. Mọi lời gọi gom vào một class trong `employee` (ví dụ `KeycloakUserClient`) để test thay class này bằng mock; CI không có KeyCloak.
+- Dùng thư viện `keycloak-admin-client` bản 26.0.x (B1); ghi thêm thư viện này vào danh sách công nghệ của dự án. Mọi lời gọi gom vào một class trong `employee` (ví dụ `KeycloakUserClient`) để test thay class này bằng mock; CI không có KeyCloak.
 - Dùng client `alp-admin`, lấy token bằng client credentials qua địa chỉ backchannel. Thêm `KC_ADMIN_CLIENT_SECRET` cho container backend trong Compose.
 
 ## 7. Màn Audit log (CN-23, màn 3.5)
@@ -251,8 +251,6 @@ Chia 3 Pull Request (B3), nhánh sau tạo khi PR trước đã merge:
 1. `feature/catalog`: mục 3, mục 4 (phần ghi), mục 5.
 2. `feature/employee`: mục 6.
 3. `feature/audit-log`: mục 7.
-
-Phần cho Claude Code trên máy, không lên Git: thêm vào bảng "Đọc gì trước khi làm" của `CLAUDE.md` dòng cho file này; ghi vào `LEARNING.md` các kỹ thuật dùng lần đầu (`@RestControllerAdvice`, Bean Validation, AOP, `@RequestScope`, Admin API của KeyCloak, Spring Mail, `useMutation` của TanStack Query, Form của AntD).
 
 ## 10. Xong khi
 

@@ -134,7 +134,7 @@ function CustomerDescriptions({ customer }: { customer: CustomerDetail }) {
   )
 }
 
-/** Tab Tài khoản: React gọi API của module tài khoản (theo chiều gọi trong CLAUDE.md), 10 dòng mỗi trang. */
+/** Tab Tài khoản: React gọi API của module tài khoản (theo chiều gọi giữa các module), 10 dòng mỗi trang. */
 function CustomerAccounts({ customerId }: { customerId: number }) {
   const [page, setPage] = useState(1)
   const filters: AccountFilters = { statuses: [], customerId }

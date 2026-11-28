@@ -41,7 +41,7 @@ frontend/src/
 docs/02-auth.md                         sửa cho khớp file này
 ```
 
-- `auth` gọi `employee`, một chiều theo bảng module trong `CLAUDE.md`. Mapper của `employee` JOIN bảng `branch` để đọc tên chi nhánh.
+- `auth` gọi `employee`, một chiều theo chiều gọi giữa các module. Mapper của `employee` JOIN bảng `branch` để đọc tên chi nhánh.
 - Bỏ trang tạm `pages/setup/SetupCheckPage` của phần nền móng.
 
 ## 3. Realm `alp`
@@ -247,8 +247,6 @@ Chia 2 Pull Request (A4):
 
 1. `feature/auth-backend`: bước 1 và 2 ở mục 7, kèm file này và phần sửa `docs/02-auth.md`.
 2. `feature/auth-frontend`: bước 3, tạo nhánh sau khi PR thứ nhất đã merge.
-
-Phần cho Claude Code trên máy, không lên Git: thêm vào mục "Lệnh" của `CLAUDE.md` cách nạp lại realm; ghi vào `LEARNING.md` các mục OAuth2 Login, Spring Session với Redis, CSRF cho SPA, nạp realm KeyCloak.
 
 ## 10. Xong khi
 

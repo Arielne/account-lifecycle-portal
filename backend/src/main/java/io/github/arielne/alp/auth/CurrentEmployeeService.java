@@ -11,8 +11,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 /**
- * Trả người đang đăng nhập kèm hồ sơ nhân viên cho các module nghiệp vụ (CLAUDE.md: module nào cũng được gọi auth
- * để lấy người đang đăng nhập). Tên của Authentication là claim sub trong ID token, chính là keycloak_id.
+ * Trả người đang đăng nhập kèm hồ sơ nhân viên cho các module nghiệp vụ (theo chiều gọi giữa các module, module nào
+ * cũng được gọi auth để lấy người đang đăng nhập). Tên của Authentication là claim sub trong ID token, chính là keycloak_id.
  */
 @Service
 @RequiredArgsConstructor
