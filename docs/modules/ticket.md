@@ -28,7 +28,8 @@ Không làm:
 
 ```
 backend/src/main/java/io/github/arielne/alp/
-├── ticket/           Ticket* (Controller, Service, Mapper + XML, DTO), TicketStatus, TicketType, TicketAction
+├── ticket/           Ticket* (Controller, Service, Mapper + XML, DTO), TicketStatus, TicketType, TicketAction;
+│                     DemoTicket* (phiếu mẫu cho profile demo, mục 14.1)
 ├── ticket/workflow/  delegate của các service task, tên process và message
 ├── account/          AccountState và 5 lớp trạng thái, mở tài khoản Chờ mở, đọc lịch sử trạng thái
 ├── customer/         tạo, sửa hồ sơ khách (chỉ account gọi)
@@ -36,6 +37,7 @@ backend/src/main/java/io/github/arielne/alp/
 ├── common/           FileStorage (S3), kiểm loại file, TextNormalizer, OutboxWriter, OutboxPublisher
 └── auth/             SecurityConfig: luật cho /api/tickets/**
 backend/src/main/resources/bpmn/ticket-approval.bpmn
+backend/src/main/resources/demo/giay-to/   giấy tờ mẫu giả cho phiếu mẫu (mục 14.1)
 db/migrations/        4 script (mục 3)
 db/seeds/             R__3: lịch sử trạng thái của tài khoản mẫu
 frontend/src/
@@ -473,9 +475,41 @@ Chia 5 Pull Request, nhánh sau tạo khi PR trước đã merge:
 2. `feature/ticket-duyet`: State pattern, V13, V14, V15, duyệt, từ chối (ghi outbox, chưa đẩy sang Kafka), màn Chờ duyệt, nút Duyệt, Từ chối ở trang 2.4.
 3. `feature/ticket-sua-huy`: sửa và gửi lại, `edit-data`, hủy, màn Tất cả phiếu, 4 chỗ nối (mục 10.6), lịch sử trạng thái của tài khoản mẫu.
 4. `feature/ticket-mail`: Kafka, `OutboxPublisher`, consumer và mail trong `notification`, Hoàn tất phiếu, message `mailSent`, audit cho bước hệ thống (T3), mail kích hoạt tài khoản qua Outbox (mục 9.1). Thực tế làm tiếp trên nhánh `feature/ticket-tao-phieu` như PR 2, PR 3.
-5. `feature/ticket-du-lieu-mau`: phiếu mẫu cho profile `demo`, tạo bằng code Java gọi đúng Service tạo và duyệt phiếu (`docs/modules/setup.md`), chỉ chạy khi chưa có phiếu nào; hỏi người dùng trước khi chạy trên Supabase.
+5. `feature/ticket-du-lieu-mau`: phiếu mẫu cho profile `demo`, tạo bằng code Java gọi đúng Service tạo và duyệt phiếu (`docs/modules/setup.md`), chỉ chạy khi chưa có phiếu nào; hỏi người dùng trước khi chạy trên Supabase. Thực tế làm tiếp trên nhánh `feature/ticket-tao-phieu`; cách làm đã chốt ở mục 14.1.
 
 - Giữa PR 2 và PR 4, phiếu được duyệt dừng ở Đã duyệt vì chưa có phần gửi mail; tài khoản vẫn đổi trạng thái đúng.
+
+### 14.1 Phiếu mẫu cho profile `demo` (người dùng chốt 19/11/2026, PR 5)
+
+- Chạy lúc backend khởi động ở profile `demo` (`ApplicationRunner`), sau khi Flyway nạp xong `db/seeds/`; chỉ khi bảng `ticket` chưa có dòng nào, kể cả phiếu tạo tay. Cả 15 phiếu trong 1 transaction: lỗi giữa chừng (ví dụ chưa cấu hình Storage) thì không còn phiếu, hồ sơ, tài khoản, file nào; ghi log lỗi, backend vẫn chạy; lần khởi động sau thử lại. `alp.demo.sample-tickets-enabled=false` tắt phần này (mặc định bật); test tắt sẵn trong `src/test/resources/application.properties`.
+- Container backend luôn bật profile `demo` (`compose.yaml`): lần đầu chạy nối Supabase là có phiếu mẫu, 25 file lên bucket `giay-to`, Mailpit nhận 12 mail kết quả (8 mail duyệt, 4 mail từ chối). Hỏi người dùng trước khi chạy lên Supabase.
+- Tạo bằng code Java gọi đúng Service như API: `TicketService.create`, `TicketReviewService.approve`, `reject`, `TicketRevisionService.resubmit`, `cancel`; không INSERT, UPDATE thẳng bảng phiếu. Người làm được đặt vào `SecurityContextHolder` trong lúc chạy rồi xóa, nên Service vẫn tự kiểm QT-01, QT-03, QT-04; request được kiểm bằng Bean Validation như ở API. Audit log ghi các thao tác là của Lan, Khoa, Anh, cột IP trống. Id loại tài khoản lấy qua `AccountTypeService` (chỉ đọc).
+- Người làm: Lan tạo 14 phiếu ở Tân Phú, gửi lại 2 phiếu, hủy 2 phiếu; Khoa duyệt 4 lần, từ chối 4 lần; Anh tạo phiếu 15 ở Quận 1, không ai duyệt được (Anh là người tạo, Quận 1 không có kiểm soát viên khác); Phúc không đụng phiếu. Tân Phú là chi nhánh duy nhất có Giao dịch viên và Kiểm soát viên là 2 người khác nhau.
+
+| # | Loại | Tài khoản hoặc khách | Diễn biến | Kết quả | Để demo |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Mở tài khoản | Khách mới A, Thanh toán cá nhân | Khoa duyệt | Đã duyệt, TK Hoạt động | Mở bởi, Duyệt mở bởi; tìm tên không dấu |
+| 2 | Phong tỏa | 1020000005 | Khoa duyệt | Đã duyệt, TK Phong tỏa | TK Phong tỏa ở Tổng quan |
+| 3 | Kích hoạt lại | 1020000004 (Ngủ đông) | Khoa duyệt | Đã duyệt, TK Hoạt động | tên "Kích hoạt lại" |
+| 4 | Đóng tài khoản | 1020000012 | Khoa từ chối (đơn chưa có chữ ký); Lan bỏ đơn cũ, thêm đơn có chữ ký, gửi lại; Khoa duyệt | Đã duyệt, TK Đã đóng | Timeline đủ bước, "Gửi lần 2" |
+| 5 | Mở tài khoản | Khách mới B, Tài khoản lương | | Chờ duyệt, TK Chờ mở | nhãn "Khách hàng mới" |
+| 6 | Mở tài khoản | Khách đã có Phạm Văn An, Tiết kiệm không kỳ hạn | | Chờ duyệt, TK Chờ mở | mở thêm tài khoản cho khách đã có |
+| 7 | Phong tỏa | 1020000009 | | Chờ duyệt | |
+| 8 | Gỡ phong tỏa | 1020000005 (phong tỏa ở phiếu 2) | | Chờ duyệt | tài khoản có 2 phiếu ở Lịch sử phiếu |
+| 9 | Đóng tài khoản | 1020000016 (Ngủ đông) | | Chờ duyệt | |
+| 10 | Kích hoạt lại | 1020000020 (Ngủ đông) | Khoa từ chối (ảnh CCCD mờ); Lan bỏ ảnh cũ, thêm ảnh chụp lại, gửi lại | Chờ duyệt | "Gửi lại lần 1" (D1), giấy tờ đã bỏ (D3) |
+| 11 | Đóng tài khoản | 1020000013 | Khoa từ chối (chữ ký khác chữ ký mẫu) | Bị từ chối | thẻ "Phiếu bị trả lại" của Lan |
+| 12 | Mở tài khoản | Khách mới C, Thanh toán cá nhân | Khoa từ chối (ngày cấp CCCD khác ảnh) | Bị từ chối, TK Chờ mở | sửa hồ sơ khách khi gửi lại (D2) |
+| 13 | Phong tỏa | 1020000015 | Lan hủy (khách rút yêu cầu) | Đã hủy, TK giữ Hoạt động | |
+| 14 | Mở tài khoản | Khách mới D, Thanh toán cá nhân | Lan hủy (khách đổi ý) | Đã hủy, TK Đã đóng, giữ hồ sơ | nhập lại số CCCD này thì màn Tạo phiếu báo hồ sơ cũ sẽ bị thay (D6) |
+| 15 | Phong tỏa | 1020000023 (Quận 1) | Anh tạo | Chờ duyệt | nút Duyệt khóa (QT-01); Khoa thấy "Phiếu thuộc Chi nhánh Quận 1" (D11) |
+
+- Phiếu Đã duyệt sang Hoàn tất khi Kafka và Mailpit chạy (mục 9), như phiếu thật. Sau khi chạy: 7 phiếu Chờ duyệt (6 ở Tân Phú), 2 Bị từ chối, 4 Đã duyệt hoặc Hoàn tất, 2 Đã hủy; thêm 4 khách, 5 tài khoản (3 Chờ mở) và 1 tài khoản Phong tỏa, nên Tổng quan có đủ 5 trạng thái tài khoản.
+- Chỉ dùng tài khoản cùng chi nhánh với người tạo; không đụng 6 tài khoản Hoạt động đã quá hạn (1020000002, 1020000008, 1020000018, 1020000028, 1020000040, 1020000050) để vẫn demo được job Ngủ đông. 4 khách mới giả đặt như `R__3`: CCCD đầu `099` (số cuối 000031 tới 000034), email đuôi `nhdemo.local`, nơi cấp "Cục CS QLHC về TTXH", chi nhánh Tân Phú.
+- Giấy tờ: 5 file trong `backend/src/main/resources/demo/giay-to/`: 4 PDF đơn đề nghị (mở tài khoản, phong tỏa, gỡ phong tỏa hoặc kích hoạt lại, đóng tài khoản) và 1 ảnh PNG CCCD 2 mặt. Mỗi file là mẫu trống in to "DỮ LIỆU GIẢ – chỉ dùng để demo, không phải giấy tờ thật"; không quốc huy, không tên hay logo ngân hàng; dựng bằng trang HTML rồi in ra PDF, chụp ra PNG bằng trình duyệt. File nằm trong jar nên chạy bằng `mvnw` hay Docker đều đọc được. Không tạo file lúc chạy: image Docker (JRE alpine) không có font để vẽ chữ tiếng Việt, còn PDF tự viết bằng code chỉ ghi được chữ không dấu.
+- Mỗi phiếu đính kèm 1–2 file theo cột "Giấy tờ cần có" (mục 2.2 của file chức năng), đi đúng đường của phiếu thật: kiểm loại bằng byte đầu, lưu bucket `giay-to` qua `FileStorage`, tên UUID. Mỗi phiếu một bản riêng: 25 file, dưới 1 MB.
+- Giờ: không sửa giờ bằng SQL (lùi giờ phải UPDATE thẳng bảng phiếu). Chung 1 transaction nên mọi phiếu, mọi dòng lịch sử mang cùng một giờ (`now()` của Postgres là lúc transaction bắt đầu); Timeline và các danh sách vẫn đúng thứ tự vì sắp thêm theo `id`. Muốn có phiếu "quá 24 giờ" lúc demo thì chạy trước buổi demo ít nhất 1 ngày.
+- Test: `DemoTicketSeedIT` (Postgres, Redis, MinIO; tạo bucket trước khi app khởi động): khởi động lần đầu có đủ 15 phiếu đúng loại, trạng thái, người tạo, người duyệt, tài khoản đúng trạng thái, 25 file trong MinIO, quy trình Camunda dừng đúng bước; chạy lại không thêm phiếu, khách, tài khoản, file nào.
 
 ## 15. Xong khi
 

@@ -8,6 +8,11 @@
         SELECT nextval('app.ticket_code_seq')
     </select>
 
+    <!-- Phiếu mẫu của profile demo (spec mục 14.1) chỉ tạo khi câu này trả false. EXISTS dừng ở dòng đầu tìm thấy. -->
+    <select id="existsAnyTicket" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM app.ticket)
+    </select>
+
     <!-- created_at, updated_at, last_submitted_at không ghi: database đặt mặc định now(), cùng một giá trị. -->
     <insert id="insertTicket" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO app.ticket (code, type, status, account_id, branch_id, created_by, from_status, to_status, reason,

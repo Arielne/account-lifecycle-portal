@@ -1,5 +1,8 @@
 # Profile demo: chạy thêm dữ liệu mẫu giả trong db/seeds/.
 # File seed đặt tên R__ (repeatable): Flyway chạy lại mỗi khi nội dung file đổi.
+# Profile này còn tạo 15 phiếu mẫu lúc khởi động khi chưa có phiếu nào (DemoTicketSeedRunner, spec phiếu mục 14.1).
+# Tắt phần phiếu mẫu bằng alp.demo.sample-tickets-enabled=false. Không ghi khóa này ở đây: giá trị trong file của
+# profile được ưu tiên hơn src/test/resources/application.properties, test sẽ không tắt được nữa.
 spring:
   flyway:
     locations: filesystem:../db/migrations,filesystem:../db/seeds

@@ -98,7 +98,7 @@ Package của các module khác tạo khi bắt đầu module đó, không tạo
   - Chi nhánh và loại tài khoản lấy theo bản thiết kế (màn 3.2, 3.3).
   - 4 nhân viên demo (`lan.nt`, `khoa.tm`, `anh.vd`, `phuc.lh`) với `keycloak_id` cố định. Phần đăng nhập dùng lại đúng các id này trong realm JSON. Role không lưu ở đây.
   - Khoảng 30 khách hàng và 60 tài khoản ở trạng thái Hoạt động, Ngủ đông, Đã đóng. Một số tài khoản Hoạt động có `last_transaction_at` cũ để demo job Ngủ đông.
-- Tài khoản Chờ mở, Phong tỏa và các phiếu không chèn bằng SQL. Chúng được tạo bằng code Java ở profile `demo`, gọi đúng service tạo và duyệt phiếu, khi đã có Camunda (phần phiếu, Pull Request phiếu mẫu ở spec phiếu mục 14).
+- Tài khoản Chờ mở, Phong tỏa và các phiếu không chèn bằng SQL. Chúng được tạo bằng code Java ở profile `demo`, gọi đúng service tạo, duyệt, từ chối, sửa và hủy phiếu: 15 phiếu mẫu tạo lúc backend khởi động khi chưa có phiếu nào (spec phiếu mục 14.1).
 - Toàn bộ là dữ liệu giả: tên giả, số CCCD giả đủ 12 chữ số, email đuôi `nhdemo.local`.
 
 ## 7. Backend
