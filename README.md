@@ -13,7 +13,7 @@ Admin Portal quản lý vòng đời tài khoản ngân hàng của khách hàng
 | Thư mục | Nội dung |
 | --- | --- |
 | `docs/` | Tài liệu dự án. `01-chuc-nang.md`: danh sách chức năng theo vai trò |
-| `docs/diagrams/` | Sơ đồ draw.io: Use Case, ERD |
+| `docs/diagrams/` | Sơ đồ Use Case, ERD (bản gốc draw.io kèm ảnh PNG) và quy trình duyệt phiếu; xem [danh sách sơ đồ](docs/diagrams/README.md) |
 
 ## Công nghệ
 
