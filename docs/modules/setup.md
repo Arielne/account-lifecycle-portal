@@ -13,7 +13,6 @@ Làm:
 - Dữ liệu mẫu giả: danh mục, nhân viên demo, khách hàng, tài khoản.
 - MyBatis đọc bảng `branch`, test bằng Testcontainers.
 - GitHub Actions + JaCoCo; branch protection cho `main` và `develop`.
-- Phần cho Claude Code trên máy (mục 10).
 
 Không làm, để đúng phần của nó:
 
@@ -40,7 +39,7 @@ account-lifecycle-portal/
 └── docs/
 ```
 
-Package của các module khác (bảng module trong `CLAUDE.md`) tạo khi bắt đầu module đó, không tạo sẵn thư mục rỗng.
+Package của các module khác tạo khi bắt đầu module đó, không tạo sẵn thư mục rỗng.
 
 ## 3. Docker Compose
 
@@ -68,7 +67,7 @@ Package của các module khác (bảng module trong `CLAUDE.md`) tạo khi bắ
   - Biến của các phần sau (secret client KeyCloak, khóa S3, `DEMO_PASSWORD`) thêm khi cần.
 - Compose tự đọc `.env`. Spring Boot nạp `.env` bằng `spring.config.import` kèm gợi ý kiểu `[.properties]`; đường dẫn chốt khi dựng.
 - Profile Spring: mặc định (chạy trên máy, nối Supabase) và `demo` (bật nạp dữ liệu mẫu). Test không có profile riêng: mỗi lớp `*IT` tự `@Import` cấu hình Testcontainers (Postgres, Redis, MinIO).
-- Người dùng tự điền giá trị vào `.env`. Claude Code không đọc, không in giá trị trong `.env`.
+- Người dùng tự điền giá trị vào `.env`; không in giá trị trong `.env` ra log hay tài liệu.
 
 ## 5. Database và Flyway
 
@@ -99,7 +98,7 @@ Package của các module khác (bảng module trong `CLAUDE.md`) tạo khi bắ
   - Chi nhánh và loại tài khoản lấy theo bản thiết kế (màn 3.2, 3.3).
   - 4 nhân viên demo (`lan.nt`, `khoa.tm`, `anh.vd`, `phuc.lh`) với `keycloak_id` cố định. Phần đăng nhập dùng lại đúng các id này trong realm JSON. Role không lưu ở đây.
   - Khoảng 30 khách hàng và 60 tài khoản ở trạng thái Hoạt động, Ngủ đông, Đã đóng. Một số tài khoản Hoạt động có `last_transaction_at` cũ để demo job Ngủ đông.
-- Tài khoản Chờ mở, Phong tỏa và các phiếu không chèn bằng SQL. Chúng được tạo bằng code Java ở profile `demo`, gọi đúng service tạo và duyệt phiếu, khi đã có Camunda (phần phiếu, Pull Request phiếu mẫu ở spec phiếu mục 14).
+- Tài khoản Chờ mở, Phong tỏa và các phiếu không chèn bằng SQL. Chúng được tạo bằng code Java ở profile `demo`, gọi đúng service tạo, duyệt, từ chối, sửa và hủy phiếu: 15 phiếu mẫu tạo lúc backend khởi động khi chưa có phiếu nào (spec phiếu mục 14.1).
 - Toàn bộ là dữ liệu giả: tên giả, số CCCD giả đủ 12 chữ số, email đuôi `nhdemo.local`.
 
 ## 7. Backend
@@ -126,28 +125,20 @@ Package của các module khác (bảng module trong `CLAUDE.md`) tạo khi bắ
   - Frontend: Node 24, `npm ci`, `npm run build`, `npm test`.
 - Branch protection, bật sau khi workflow đã chạy ít nhất 1 lần để chọn được tên check: `main` và `develop` bắt buộc Pull Request và bắt buộc CI xanh.
 
-## 10. Phần cho Claude Code (chỉ trên máy, không lên Git)
-
-- Hook chạy test nhanh sau mỗi lượt Claude Code sửa code; test đỏ thì chưa được dừng. Cấu hình theo tài liệu hooks của Claude Code lúc dựng.
-- Điền mục "Thư mục" và "Lệnh" trong `CLAUDE.md`; sửa dòng thư mục vì `compose.yaml` nằm ở gốc.
-- `backend/CLAUDE.md`: chuyển quy ước Java, MyBatis từ file gốc sang. `frontend/CLAUDE.md`: chuyển quy ước React sang.
-- `.claude/rules/migrations.md` chỉ áp dụng cho `db/migrations/**`: đặt tên script, mỗi script một việc, không sửa script đã chạy.
-- `LEARNING.md` ở gốc repo, chỉ để trên máy (thêm vào `.git/info/exclude`): bắt đầu ghi Docker Compose, Flyway, MyBatis, Testcontainers.
-
-## 11. Nhánh và Pull Request
+## 10. Nhánh và Pull Request
 
 1. `feature/setup-docker-ci`: cấu trúc repo, Compose, Dockerfile, khung backend và frontend, CI, JaCoCo. Merge xong thì bật branch protection.
 2. `feature/db-migrations`: Flyway 12 bảng, dữ liệu mẫu, `BranchMapper` và test Testcontainers.
 
-## 12. Xong khi
+## 11. Xong khi
 
 - `docker compose --profile app up -d` lên đủ 7 container; mở được KeyCloak (8080), Mailpit (8025), Kafka UI (8090) và trang React qua Nginx (cổng 80).
 - Flyway tạo đủ 12 bảng trong schema `app` trên Supabase.
 - `mvnw verify` xanh trên máy và trên GitHub Actions; có báo cáo JaCoCo.
 - Branch protection đã bật cho `main` và `develop`.
-- Tự kiểm: tự chạy Compose và nói được mỗi container làm gì; tự viết 1 câu SELECT có JOIN và 1 mapper, không nhờ AI.
+- Tự kiểm: tự chạy Compose và nói được mỗi container làm gì; tự viết 1 câu SELECT có JOIN và 1 mapper.
 
-## 13. Đã chốt (25/10/2026)
+## 12. Đã chốt (25/10/2026)
 
 1. Package gốc Java: `io.github.arielne.alp`.
 2. Dữ liệu mẫu: Flyway chạy thêm `db/seeds/`, chỉ ở profile `demo`, file `R__`.

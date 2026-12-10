@@ -14,6 +14,9 @@ public interface TicketMapper {
     /** Phần số của mã phiếu, lấy từ app.ticket_code_seq. */
     long nextCodeNumber();
 
+    /** Bảng ticket đã có ít nhất 1 phiếu chưa (mọi loại, mọi trạng thái); phiếu mẫu chỉ tạo khi chưa có. */
+    boolean existsAnyTicket();
+
     /** Thêm phiếu; id do database sinh được gán lại vào record. */
     int insertTicket(TicketRecord record);
 
