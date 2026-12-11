@@ -121,9 +121,9 @@ Luồng quy trình: Giao dịch viên tạo phiếu → Kiểm soát viên duy�
 
 Màn dùng chung: 2.1 Layout (menu theo role, header có tên, chi nhánh, role và nút Đăng xuất), 3.1 Đăng nhập (trang của KeyCloak), 3.13 Trạng thái phụ (bảng rỗng, đang tải, 403, 404, 500, chờ cấp quyền), 3.14 Mẫu báo cáo PDF.
 
-Ẩn menu chưa đủ: route trong React (và Angular với 2 màn báo cáo) cũng chặn theo role, và backend chặn thêm một lần nữa. Gõ thẳng URL trái quyền thì ra trang 403.
+Ẩn menu chưa đủ: route trong React cũng chặn theo role, và backend chặn thêm một lần nữa. Gõ thẳng URL trái quyền thì ra trang 403.
 
-Hai màn 3.11 Import Excel và 3.12 Xuất báo cáo là một app Angular riêng (thư mục `frontend-angular/`, giao diện NG-ZORRO); mọi màn còn lại là app React. Nginx chuyển `/bao-cao/` tới app Angular, còn lại tới app React; hai app cùng domain nên dùng chung cookie phiên. App Angular có header và menu giống app React, chặn route theo role, xử lý 401 và có trang 403, 404 riêng. Mục menu thuộc app kia thì mở bằng chuyển trang (tải lại trang), không đi qua router.
+Mọi màn, kể cả 3.11 Import Excel và 3.12 Xuất báo cáo, nằm trong một app React (quyết định ngày 11/12/2026 ở mục 7).
 
 ## 4. Chức năng chi tiết
 
@@ -229,7 +229,7 @@ Quy tắc của phiếu lô:
 | QT-04 | Chi nhánh mở tài khoản là chi nhánh của giao dịch viên. Phiếu thuộc chi nhánh của người tạo, và chỉ kiểm soát viên cùng chi nhánh được duyệt hoặc từ chối. Xem khách hàng, tài khoản và phiếu thì được mọi chi nhánh. Backend lấy chi nhánh từ hồ sơ của người trong session, không nhận chi nhánh do frontend gửi lên. |
 | QT-05 | Số CCCD chỉ kiểm tra đủ 12 chữ số, không phân tích gì thêm để hạn chế xử lý thông tin cá nhân. Lưu dạng chuỗi. Màn hình hiện che phần giữa (ví dụ `0790****1234`); ô nhập hiện đủ khi đang gõ, che lại khi rời ô. |
 | QT-06 | CCCD, điện thoại, email của khách hàng che từ backend, không gửi bản đầy đủ xuống trình duyệt khi chỉ để xem. |
-| QT-07 | Phân quyền kiểm tra ở backend cho mọi API. Frontend (React, Angular) chỉ ẩn menu và chặn route để người dùng không thấy những gì không dùng được. |
+| QT-07 | Phân quyền kiểm tra ở backend cho mọi API. Frontend (React) chỉ ẩn menu và chặn route để người dùng không thấy những gì không dùng được. |
 | QT-08 | Danh mục đang được dùng thì không xóa được. |
 | QT-09 | Audit log không có API sửa hay xóa. |
 | QT-10 | File đính kèm và file import chỉ tải qua backend. Backend kiểm tra người đó có quyền xem phiếu rồi mới trả file; không có link công khai. Backend kiểm tra loại file thật, không chỉ xem đuôi file. Tên file khi lưu là UUID. |
@@ -258,5 +258,6 @@ Các quyết định ngày 20/10/2026 đã ghi vào đúng mục ở trên. Quy�
 - 05/11/2026, khi soạn spec phiếu (`docs/modules/ticket.md` mục 16): nhãn "Gửi lại lần N" đếm số lần gửi lại (CN-14); sửa phiếu bị từ chối được sửa hồ sơ khách mới, thêm và bỏ giấy tờ, file bị bỏ vẫn được giữ làm dấu vết (CN-12); hủy phiếu bắt nhập lý do, người tạo đã bị khóa thì Giao dịch viên cùng chi nhánh hủy thay để phiếu không kẹt mãi (CN-13); hủy phiếu mở cho khách mới vẫn giữ hồ sơ, nhưng hồ sơ chưa từng mở được tài khoản thì phiếu sau được ghi đè, để hồ sơ nhập sai không giữ số CCCD mãi; hồ sơ đang chờ duyệt không chọn được làm "Khách hàng đã có" (CN-11); tab trạng thái có số phiếu, lọc theo ngày tạo, menu Chờ duyệt có số phiếu chờ (CN-14); kiểm soát viên khác chi nhánh không thấy nút duyệt (CN-16); job Ngủ đông bỏ qua tài khoản có phiếu Chờ duyệt (CN-25); route sửa phiếu `/phieu/:id/sua` (mục 3).
 - 13/11/2026, sau khi rà lỗi: duyệt phiếu Kích hoạt lại thì ngày giao dịch gần nhất của tài khoản là ngày duyệt, nếu không job Ngủ đông chuyển tài khoản về Ngủ đông ngay đêm đó (mục 2, CN-25). Admin không bỏ được role Giao dịch viên của người còn phiếu Chờ duyệt hoặc Bị từ chối, vì người hết role không hủy được phiếu của mình và không ai hủy thay được (chỉ hủy thay khi người tạo bị khóa), tài khoản sẽ kẹt ở "có phiếu mở" (CN-22, QT-03).
 - 14/11/2026, chốt 3 điểm còn lại sau khi rà lỗi: nơi cấp CCCD trong dữ liệu mẫu giữ "Cục CS QLHC về TTXH" (QT-12). Chi tiết khách hàng không hiện địa chỉ dù bản thiết kế có ô này: địa chỉ là thông tin cá nhân mà màn tra cứu không cần tới (CN-08). Không làm nút "Mở tài khoản cho khách mới" ở màn Khách hàng có trong bản thiết kế 3.6: mở tài khoản cho khách mới đã có ở mục menu Tạo phiếu. Mục menu Nhân viên có số nhân viên Chờ cấp quyền như bản thiết kế 2.1 (CN-22).
+- 11/12/2026: bỏ app Angular, thay cho quyết định 30/10/2026. Hai màn 3.11 Import Excel và 3.12 Xuất báo cáo làm bằng React như mọi màn khác, giữ 2 route `/bao-cao/import`, `/bao-cao/export` đã có trong menu (mục 3); backend không đổi, Nginx không cần luật riêng cho `/bao-cao/`. Lý do: tới ngày 05/12/2026, hạn để bộ khung Angular dùng chung được đăng nhập với app React, bộ khung vẫn chưa có, nên làm theo phương án dự phòng đặt ra lúc chọn Angular.
 
 Hiện không còn điểm nào cần chốt.
