@@ -89,6 +89,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/tickets/eligibility", "/api/tickets/*/edit-data")
                 .hasRole("MAKER")
                 .requestMatchers("/api/tickets/**").hasAnyRole("MAKER", "CHECKER")
+                // Tổng quan (CN-06, spec Tổng quan mục 5): mỗi khối một API; Admin không gọi API nào của dashboard.
+                .requestMatchers("/api/dashboard/pending-review").hasRole("CHECKER")
+                .requestMatchers("/api/dashboard/my-tickets").hasRole("MAKER")
+                .requestMatchers("/api/dashboard/**").hasAnyRole("MAKER", "CHECKER")
                 .requestMatchers("/api/**").hasAnyRole("MAKER", "CHECKER", "ADMIN")
                 .anyRequest().authenticated();
     }

@@ -3,6 +3,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
+import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { CurrentUserContext, type CurrentUser } from '../auth/currentUser.ts'
 import EmployeePage from './EmployeePage.tsx'
@@ -42,7 +43,13 @@ function employee(id: number, fullName: string, keycloakId: string, roles: Emplo
   }
 }
 
-function renderPage() {
+/** In ra phần "?..." của địa chỉ đang mở, để test xem tham số trên URL. */
+function LocationProbe() {
+  const location = useLocation()
+  return <div data-testid="location-search">{location.search}</div>
+}
+
+function renderPage(path = '/nhan-vien') {
   vi.mocked(fetchEmployees).mockResolvedValue([
     employee(1, 'Nguyễn Thị Lan', '5b30439a-4e15-42ac-bf7d-c4e8dba67784', ['MAKER']),
     employee(4, 'Lê Hoàng Phúc', PHUC_KEYCLOAK_ID, ['ADMIN']),
@@ -52,7 +59,10 @@ function renderPage() {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AntApp>
         <CurrentUserContext.Provider value={admin}>
-          <EmployeePage />
+          <MemoryRouter initialEntries={[path]}>
+            <EmployeePage />
+            <LocationProbe />
+          </MemoryRouter>
         </CurrentUserContext.Provider>
       </AntApp>
     </QueryClientProvider>,
@@ -106,5 +116,43 @@ describe('Màn Nhân viên', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Khóa' }))
     await waitFor(() => expect(lockEmployee).toHaveBeenCalled())
     expect(vi.mocked(lockEmployee).mock.calls[0][0]).toBe(1)
+  })
+})
+
+// Test 17 (spec Tổng quan mục 8): nút "Gán role" của Tổng quan mở màn này với ?gan-role=<id>.
+describe('Màn Nhân viên mở từ Tổng quan', () => {
+  it('?gan-role= của người Chờ cấp quyền thì mở sẵn ô Gán role của đúng người đó', async () => {
+    // Chuẩn bị, chạy: Thu (id 9) chưa có role
+    renderPage('/nhan-vien?gan-role=9')
+
+    // Kiểm tra kết quả
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('Bắc Đẩu Thu')).toBeInTheDocument()
+    expect(within(drawer).getByRole('button', { name: 'Lưu và kích hoạt' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['1', 'người đã có role'],
+    ['999', 'id không có trong danh sách'],
+  ])('?gan-role=%s (%s) thì không mở ô nào', async (id) => {
+    // Chuẩn bị, chạy
+    renderPage(`/nhan-vien?gan-role=${id}`)
+
+    // Kiểm tra kết quả: bảng đã hiện nhưng không có Drawer
+    await screen.findByText('Bắc Đẩu Thu')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('Đóng ô Gán role thì bỏ ?gan-role= khỏi địa chỉ và không mở lại', async () => {
+    // Chuẩn bị
+    renderPage('/nhan-vien?gan-role=9')
+    const drawer = await screen.findByRole('dialog')
+
+    // Chạy: bấm Hủy trong Drawer
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Hủy' }))
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toBe(''))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })

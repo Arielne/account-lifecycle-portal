@@ -1,6 +1,8 @@
 // Màn Nhân viên (CN-22, màn 3.4): xem, tìm, lọc theo chi nhánh, role, trạng thái; thêm, sửa, gán role, khóa, mở khóa.
 // Chỉ Admin vào được (RequireRole ở router). Tìm, lọc, phân trang 10 dòng làm ngay ở React; backend vẫn kiểm quyền (QT-07).
+// Mở từ nút "Gán role" của Tổng quan (?gan-role=<id>, CN-06 E8) thì mở sẵn ô gán role của người đó.
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { App, Badge, Button, Card, Flex, Input, Select, Space, Table, Tag, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
@@ -33,12 +35,19 @@ interface DrawerState {
   employee: Employee | null
 }
 
+/** Tham số trên URL do nút "Gán role" của Tổng quan đặt: id của người cần gán role. */
+const ASSIGN_ROLE_PARAM = 'gan-role'
+
 function EmployeePage() {
   const currentUser = useCurrentUser()
   const { message, modal } = App.useApp()
   const queryClient = useQueryClient()
   const [filters, setFilters] = useState<EmployeeFilters>({ keyword: '' })
   const [drawer, setDrawer] = useState<DrawerState | null>(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // Đọc ?gan-role= một lần lúc mở màn; đã đóng ô gán role đó thì không mở lại.
+  const [requestedAssignId] = useState(() => Number(searchParams.get(ASSIGN_ROLE_PARAM)))
+  const [assignRequestHandled, setAssignRequestHandled] = useState(false)
 
   const employeesQuery = useQuery({ queryKey: EMPLOYEES_QUERY_KEY, queryFn: fetchEmployees })
   const branchesQuery = useQuery({ queryKey: BRANCHES_QUERY_KEY, queryFn: fetchBranches })
@@ -67,6 +76,28 @@ function EmployeePage() {
   }
 
   const employees = sortEmployees(employeesQuery.data ?? [])
+  // Người ở ?gan-role= chỉ được mở sẵn ô gán role khi có trong danh sách và đang Chờ cấp quyền; không thì bỏ qua.
+  const requestedEmployee = assignRequestHandled
+    ? undefined
+    : employees.find((employee) => employee.id === requestedAssignId && employeeState(employee) === 'PENDING')
+  const requestedDrawer: DrawerState | null =
+    requestedEmployee === undefined ? null : { mode: 'assign', employee: requestedEmployee }
+  const shownDrawer = drawer ?? requestedDrawer
+
+  /** Đóng ô đang mở; lần đầu đóng thì bỏ ?gan-role= khỏi URL để tải lại trang không mở lại ô gán role. */
+  function closeDrawer() {
+    setDrawer(null)
+    if (assignRequestHandled) {
+      return
+    }
+    setAssignRequestHandled(true)
+    if (searchParams.has(ASSIGN_ROLE_PARAM)) {
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.delete(ASSIGN_ROLE_PARAM)
+      setSearchParams(nextParams, { replace: true })
+    }
+  }
+
   const actions: RowActions = {
     onEdit: (employee) => setDrawer({ mode: 'edit', employee }),
     onAssign: (employee) => setDrawer({ mode: 'assign', employee }),
@@ -99,12 +130,12 @@ function EmployeePage() {
         />
         <Typography.Text type="secondary">Nhân viên chờ cấp quyền luôn nằm đầu danh sách.</Typography.Text>
       </Card>
-      {drawer !== null && (
+      {shownDrawer !== null && (
         <EmployeeDrawer
-          mode={drawer.mode}
-          employee={drawer.employee}
+          mode={shownDrawer.mode}
+          employee={shownDrawer.employee}
           branches={branchesQuery.data ?? []}
-          onClose={() => setDrawer(null)}
+          onClose={closeDrawer}
         />
       )}
     </Flex>

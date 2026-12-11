@@ -17,6 +17,7 @@ import {
   CreateTicketPage,
   CustomerDetailPage,
   CustomerListPage,
+  DashboardPage,
   EditTicketPage,
   EmployeePage,
   PendingReviewPage,
@@ -27,6 +28,7 @@ import LoginErrorPage, { LOGIN_ERROR_PATH } from './pages/auth/LoginErrorPage.ts
 
 // Màn đã làm thật, theo route. Route không có ở đây hiện trang chờ ComingSoonPage.
 const PAGE_ELEMENTS: Record<string, ReactNode> = {
+  '/': <DashboardPage />,
   '/khach-hang': <CustomerListPage />,
   '/tai-khoan': <AccountListPage />,
   '/phieu/tao-moi': <CreateTicketPage />,

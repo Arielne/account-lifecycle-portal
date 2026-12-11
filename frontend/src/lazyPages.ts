@@ -8,6 +8,7 @@ import { lazy } from 'react'
 export const AccountDetailPage = lazy(() => import('./pages/account/AccountDetailPage.tsx'))
 export const AccountListPage = lazy(() => import('./pages/account/AccountListPage.tsx'))
 export const AuditLogPage = lazy(() => import('./pages/audit/AuditLogPage.tsx'))
+export const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage.tsx'))
 export const CustomerDetailPage = lazy(() => import('./pages/customer/CustomerDetailPage.tsx'))
 export const CustomerListPage = lazy(() => import('./pages/customer/CustomerListPage.tsx'))
 export const AccountTypePage = lazy(() => import('./pages/catalog/AccountTypePage.tsx'))

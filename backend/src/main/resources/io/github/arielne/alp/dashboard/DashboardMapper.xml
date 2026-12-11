@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- CN-06: màn Tổng quan, chỉ đọc. Số đếm gọi 3 Function của V17; danh sách là câu SELECT thường (E10).
+     LEFT JOIN account, customer: phiếu lô không gắn tài khoản. Thời gian chờ và "quá 24 giờ" chỉ tính bằng 2 hàm
+     của V13, không có con số 24 nào ở đây. Mọi sắp xếp thêm id sau cột thời gian để thứ tự cố định. -->
+<mapper namespace="io.github.arielne.alp.dashboard.DashboardMapper">
+
+    <select id="countReview" resultType="DashboardReviewCounts">
+        SELECT pending_count, overdue_count FROM app.dashboard_review_counts(#{branchId}, #{reviewerId})
+    </select>
+
+    <!-- Cùng điều kiện với app.dashboard_review_counts: phiếu Chờ duyệt của chi nhánh người xem, trừ phiếu người xem
+         tự tạo (QT-01, QT-04); tách 2 danh sách bằng app.ticket_is_overdue. -->
+    <select id="findReviewTickets" resultType="DashboardReviewTicket">
+        SELECT tk.id, tk.code, tk.type, tk.from_status, tk.new_customer, tk.last_submitted_at,
+               app.ticket_waiting_minutes(tk.last_submitted_at) AS waiting_minutes,
+               a.account_number, c.full_name AS customer_name, creator.full_name AS created_by_name
+        FROM app.ticket tk
+        JOIN app.employee creator ON creator.id = tk.created_by
+        LEFT JOIN app.account a ON a.id = tk.account_id
+        LEFT JOIN app.customer c ON c.id = a.customer_id
+        WHERE tk.status = 'PENDING_APPROVAL' AND tk.branch_id = #{branchId} AND tk.created_by &lt;&gt; #{reviewerId}
+          AND app.ticket_is_overdue(tk.last_submitted_at) = #{overdue}
+        ORDER BY tk.last_submitted_at, tk.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="countMyTickets" resultType="DashboardMyTicketCounts">
+        SELECT rejected_count, waiting_count FROM app.dashboard_my_ticket_counts(#{creatorId})
+    </select>
+
+    <!-- reviewed_by giữ cả người từ chối (T4 của spec phiếu). -->
+    <select id="findRejectedTickets" resultType="DashboardRejectedTicket">
+        SELECT tk.id, tk.code, tk.type, tk.from_status, tk.new_customer, tk.last_submitted_at, tk.reject_reason,
+               tk.reviewed_at, reviewer.full_name AS reviewed_by_name,
+               a.account_number, c.full_name AS customer_name
+        FROM app.ticket tk
+        LEFT JOIN app.employee reviewer ON reviewer.id = tk.reviewed_by
+        LEFT JOIN app.account a ON a.id = tk.account_id
+        LEFT JOIN app.customer c ON c.id = a.customer_id
+        WHERE tk.status = 'REJECTED' AND tk.created_by = #{creatorId}
+        ORDER BY tk.reviewed_at, tk.id
+        LIMIT #{limit}
+    </select>
+
+    <select id="findWaitingTickets" resultType="DashboardWaitingTicket">
+        SELECT tk.id, tk.code, tk.type, tk.from_status, tk.new_customer, tk.submit_count,
+               app.ticket_waiting_minutes(tk.last_submitted_at) AS waiting_minutes,
+               app.ticket_is_overdue(tk.last_submitted_at) AS overdue,
+               a.account_number, c.full_name AS customer_name
+        FROM app.ticket tk
+        LEFT JOIN app.account a ON a.id = tk.account_id
+        LEFT JOIN app.customer c ON c.id = a.customer_id
+        WHERE tk.status = 'PENDING_APPROVAL' AND tk.created_by = #{creatorId}
+        ORDER BY tk.last_submitted_at, tk.id
+        LIMIT #{limit}
+    </select>
+
+    <!-- NULLS LAST: khi sắp giảm dần, Postgres mặc định đặt giá trị rỗng lên đầu. -->
+    <select id="findRecentDoneTickets" resultType="DashboardDoneTicket">
+        SELECT tk.id, tk.code, tk.type, tk.from_status, tk.new_customer, tk.status, tk.reviewed_at,
+               a.account_number, c.full_name AS customer_name
+        FROM app.ticket tk
+        LEFT JOIN app.account a ON a.id = tk.account_id
+        LEFT JOIN app.customer c ON c.id = a.customer_id
+        WHERE tk.status IN ('APPROVED', 'COMPLETED') AND tk.created_by = #{creatorId}
+        ORDER BY tk.reviewed_at DESC NULLS LAST, tk.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countAccountsByStatus" resultType="DashboardAccountStatusCount">
+        SELECT status, account_count AS count FROM app.dashboard_account_status_counts()
+    </select>
+</mapper>
