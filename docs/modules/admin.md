@@ -16,7 +16,7 @@ Làm:
 
 Không làm, để đúng phần của nó:
 
-- Cache Redis cho danh mục (phần Kafka và cache).
+- Cache Redis cho danh mục: làm sau, spec ở mục 12.
 - Audit cho lượt xuất báo cáo (phần import và báo cáo), các bước Camunda (phần phiếu), job Ngủ đông (phần việc chạy nền).
 - Chuyển mail sang Outbox + Kafka (phần Kafka và cache).
 - Đổi logo, màu trang đăng nhập KeyCloak (phần hoàn thiện giao diện).
@@ -269,3 +269,60 @@ Chia 3 Pull Request (B3), nhánh sau tạo khi PR trước đã merge:
 2. B2: mail "Tài khoản đã được kích hoạt" trước mắt gửi thẳng bằng Spring Mail tới Mailpit, qua một class trong `notification`, ghi rõ là tạm; khi có Kafka thì đổi sang Outbox + Kafka cùng các mail khác. Lý do cuối cùng đi qua Kafka: thao tác chính không phải chờ máy gửi mail, mail không mất khi Kafka hay Mailpit tắt, mọi mail đi một đường và đúng quy tắc "không module nào gọi thẳng `notification`". Đã đổi sang Outbox + Kafka ngày 18/11/2026, cùng PR mail kết quả phiếu (spec phiếu mục 9.1).
 3. B3: chia 3 Pull Request: danh mục cùng phần dùng chung và ghi audit; nhân viên cùng 3 việc dời từ phần đăng nhập; màn Audit log. Mỗi PR đọc và giải thích được trước khi merge; màn Audit log làm sau cùng thì đã có đủ loại dòng audit để thử.
 4. B4: thêm `view-realm` cho `alp-admin` bằng cách sửa `alp-realm.json`, xóa realm `alp` rồi nạp lại. File JSON và KeyCloak chắc chắn khớp nhau; hồ sơ còn lại của user tự đăng ký dùng để thử lỗi email trùng.
+
+## 12. Cache Redis cho danh mục (CN-20, CN-21)
+
+Danh sách Loại tài khoản và Chi nhánh được cache ở Redis theo Cache-Aside. Hai API `GET /api/account-types` và `GET /api/branches` được 7 màn gọi (2 màn danh mục, Danh sách tài khoản, Nhân viên, Tất cả phiếu, Tạo phiếu, Sửa phiếu), còn danh mục thì ít khi đổi. Các điểm đã chốt ở mục 12.6.
+
+File: `common/CacheConfig.java`, `catalog/CatalogCacheConfig.java`; `@Cacheable`, `@CacheEvict` ở `AccountTypeService`, `BranchService`, `AccountService`, `EmployeeManagementService`; test `catalog/CatalogCacheIT`.
+
+### 12.1 Đọc danh sách
+
+- Đọc Redis trước, có thì trả luôn. Không có thì đọc database, ghi vào Redis rồi trả.
+- Mỗi danh sách 1 key: `catalog:account-types::all` và `catalog:branches::all`. Giá trị là JSON của cả danh sách kèm số đếm (K1), xem được bằng `redis-cli`. Sống 10 phút (K2).
+- Không cache: đọc theo id (dùng khi sửa, xóa), kiểm tra mã còn trống, đếm khi xóa chi nhánh. Các luật chặn xóa (QT-08) luôn đọc database, nên vẫn đúng khi danh sách trong cache đã cũ.
+
+### 12.2 Xóa cache
+
+Số tài khoản, số nhân viên trong danh sách đổi cả khi danh mục không đổi, nên key bị xóa ở mọi chỗ làm đổi danh mục hoặc số đếm (K1):
+
+| Thao tác | Key bị xóa |
+| --- | --- |
+| Thêm, sửa, xóa loại tài khoản | Loại tài khoản |
+| Thêm, sửa, xóa chi nhánh | Chi nhánh |
+| Tạo tài khoản Chờ mở (tạo phiếu Mở tài khoản, kể cả phiếu mẫu của profile demo) | Cả 2 |
+| Sửa phiếu Mở tài khoản: đổi loại tài khoản của tài khoản Chờ mở | Loại tài khoản |
+| Thêm nhân viên, sửa hồ sơ nhân viên (có thể đổi chi nhánh) | Chi nhánh |
+
+- Import theo lô (CN-18) tạo tài khoản nên cũng phải xóa cả 2 key; spec import ghi điều này.
+- Số đếm tính mọi trạng thái, nên đổi trạng thái tài khoản (phiếu, job Ngủ đông) hay khóa nhân viên không làm đổi số và không xóa key.
+- Key bị xóa sau khi transaction commit (`transactionAware`). Xóa trước commit thì một request đọc chen vào giữa sẽ đọc dữ liệu cũ và ghi lại vào cache. Transaction bị hủy thì không xóa.
+
+### 12.3 Lỗi
+
+- Đọc hoặc ghi cache lỗi, ví dụ JSON trong Redis không đọc được sau khi đổi class: bỏ qua cache, đọc database, ghi log cảnh báo (`LoggingCacheErrorHandler`), không trả lỗi cho người dùng (K4).
+- Bước xóa key sau commit chạy ngoài phần xử lý lỗi trên: Redis lỗi đúng lúc đó thì request báo lỗi dù dữ liệu đã lưu. Không xử lý riêng, vì khi Redis lỗi thì phiên đăng nhập (cũng lưu ở Redis) cũng lỗi.
+
+### 12.4 Cách làm
+
+- Spring Cache (K3): `@Cacheable` trên 2 hàm đọc danh sách, `@CacheEvict` trên các hàm ở mục 12.2. Spring Boot tự tạo `RedisCacheManager` khi có Redis. `CacheConfig` bật cache, xóa sau commit và xử lý lỗi; `CatalogCacheConfig` đặt tên, thời gian sống, cách lưu JSON của 2 cache.
+- Không thêm thư viện: annotation có sẵn trong Spring, `RedisCacheManager` nằm trong `spring-data-redis` mà `spring-boot-starter-data-redis` đã kéo về. `spring-boot-starter-cache` chỉ thêm `spring-context-support`, không cần cho Redis.
+- `application.yml` ghi `spring.cache.type: redis`: thiếu cấu hình Redis thì app báo lỗi lúc khởi động, không lặng lẽ chuyển sang cache trong bộ nhớ (mỗi backend một bản, không xóa được của nhau).
+
+### 12.5 Test
+
+`CatalogCacheIT` chạy trên Postgres và Redis của Testcontainers, gọi thẳng Service. Test không dùng `@Transactional`, vì key chỉ bị xóa khi transaction commit; mỗi test tự xóa dữ liệu và key của mình.
+
+1. Đọc lần đầu thì có key, sống không quá 10 phút; sửa thẳng database bằng SQL rồi đọc lại vẫn ra dữ liệu cũ, tức lần 2 đọc từ Redis.
+2. Sửa loại tài khoản qua Service thì key bị xóa, đọc lại ra tên mới.
+3. Sửa chi nhánh thì key Chi nhánh bị xóa, key Loại tài khoản còn nguyên.
+4. Sửa trong transaction rồi hủy: lúc chưa commit key còn, hủy xong key vẫn còn.
+5. Tạo tài khoản Chờ mở thì cả 2 key bị xóa, đọc lại thấy số tài khoản tăng 1.
+6. Sửa hồ sơ nhân viên sang chi nhánh khác thì key Chi nhánh bị xóa, đọc lại thấy số nhân viên đổi.
+
+### 12.6 Đã chốt (12/12/2026)
+
+1. K1: cache cả danh sách kèm số đếm, xóa key ở mọi chỗ làm đổi số đếm (mục 12.2). Chỉ cache phần danh mục thì lần nào cũng phải đọc database để đếm, cache gần như không có ích; tách số đếm sang API riêng thì phải sửa API và 2 màn React.
+2. K2: dữ liệu trong cache sống 10 phút, để thay đổi không đi qua backend (sửa ở SQL Editor, chạy lại dữ liệu mẫu, backend khác dùng chung Supabase nhưng khác Redis) chỉ cũ tối đa 10 phút.
+3. K3: dùng Spring Cache, không thêm thư viện. Tự viết bằng `StringRedisTemplate` thì thấy rõ từng bước nhưng nhiều code hơn, và phải tự lo phần xóa sau commit.
+4. K4: đọc hoặc ghi cache lỗi thì đọc database, không trả lỗi.

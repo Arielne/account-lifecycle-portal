@@ -5,6 +5,8 @@ import io.github.arielne.alp.common.Audited;
 import io.github.arielne.alp.common.BusinessException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Nghiệp vụ loại tài khoản (CN-20): mã không trùng, không sửa mã, không xóa khi còn tài khoản dùng (QT-08).
  * Mỗi lần thêm, sửa, xóa ghi audit log (CN-26): method gắn @Audited và ghi nội dung vào AuditNote.
+ * Danh sách được cache ở Redis (spec admin mục 12); thêm, sửa, xóa thì xóa key sau khi commit.
  */
 @Service
 @RequiredArgsConstructor
@@ -20,12 +23,15 @@ public class AccountTypeService {
     private final AccountTypeMapper accountTypeMapper;
     private final AuditNote auditNote;
 
+    /** Cache-Aside: đọc Redis trước; không có thì đọc database rồi ghi vào Redis. */
+    @Cacheable(cacheNames = CatalogCacheConfig.ACCOUNT_TYPES, key = CatalogCacheConfig.LIST_KEY)
     public List<AccountType> findAll() {
         return accountTypeMapper.findAll();
     }
 
     @Transactional
     @Audited(action = "CREATE", objectType = "ACCOUNT_TYPE")
+    @CacheEvict(cacheNames = CatalogCacheConfig.ACCOUNT_TYPES, key = CatalogCacheConfig.LIST_KEY)
     public AccountType create(AccountTypeCreateRequest request) {
         if (accountTypeMapper.existsByCode(request.code())) {
             throw new BusinessException(HttpStatus.CONFLICT, "Mã loại " + request.code() + " đã tồn tại");
@@ -45,6 +51,7 @@ public class AccountTypeService {
     /** Sửa tên, mô tả, số tháng; mã giữ nguyên. Giảm số tháng vẫn lưu bình thường, audit ghi trước và sau. */
     @Transactional
     @Audited(action = "UPDATE", objectType = "ACCOUNT_TYPE")
+    @CacheEvict(cacheNames = CatalogCacheConfig.ACCOUNT_TYPES, key = CatalogCacheConfig.LIST_KEY)
     public AccountType update(Long id, AccountTypeUpdateRequest request) {
         AccountType accountType = findExisting(id);
         String newName = request.name().trim();
@@ -66,6 +73,7 @@ public class AccountTypeService {
 
     @Transactional
     @Audited(action = "DELETE", objectType = "ACCOUNT_TYPE")
+    @CacheEvict(cacheNames = CatalogCacheConfig.ACCOUNT_TYPES, key = CatalogCacheConfig.LIST_KEY)
     public void delete(Long id) {
         AccountType accountType = findExisting(id);
         if (accountType.getAccountCount() > 0) {

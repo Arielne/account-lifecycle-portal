@@ -1,5 +1,6 @@
 package io.github.arielne.alp.account;
 
+import io.github.arielne.alp.catalog.CatalogCacheConfig;
 import io.github.arielne.alp.common.BusinessException;
 import io.github.arielne.alp.common.PersonalDataMasker;
 import io.github.arielne.alp.customer.CustomerProfile;
@@ -9,6 +10,8 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -68,8 +71,12 @@ public class AccountService {
 
     /**
      * Mở tài khoản Chờ mở cho khách đã có (phiếu Mở tài khoản, CN-11). Chỉ ticket gọi, trong transaction tạo phiếu.
-     * branchId: chi nhánh của người tạo phiếu.
+     * branchId: chi nhánh của người tạo phiếu. Thêm 1 tài khoản làm đổi số tài khoản của loại và của chi nhánh, nên
+     * xóa cache 2 danh sách danh mục sau khi commit (spec admin mục 12.2).
      */
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CatalogCacheConfig.ACCOUNT_TYPES, key = CatalogCacheConfig.LIST_KEY),
+            @CacheEvict(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)})
     public PendingAccount openPendingForCustomer(Long customerId, Long accountTypeId, Long branchId) {
         return insertPendingAccount(customerId, accountTypeId, branchId);
     }
@@ -77,7 +84,11 @@ public class AccountService {
     /**
      * Khách mới: tạo hồ sơ, hoặc ghi đè hồ sơ chưa từng mở được tài khoản khi reusableCustomerId có giá trị (D6),
      * rồi mở tài khoản Chờ mở. Ghi bảng customer qua CustomerService, vì account không tự ghi bảng của module khác.
+     * Xóa cache 2 danh sách danh mục như openPendingForCustomer.
      */
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CatalogCacheConfig.ACCOUNT_TYPES, key = CatalogCacheConfig.LIST_KEY),
+            @CacheEvict(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)})
     public PendingAccount openPendingForNewCustomer(CustomerProfile profile, Long reusableCustomerId,
                                                     Long accountTypeId, Long branchId) {
         Long customerId = reusableCustomerId;
@@ -93,7 +104,9 @@ public class AccountService {
      * Sửa phiếu Mở tài khoản đang Bị từ chối (CN-12): đổi loại tài khoản của tài khoản Chờ mở, và khi phiếu tạo hồ sơ
      * khách mới thì ghi đè hồ sơ đó bằng dữ liệu đã sửa (D2, qua CustomerService). profile null: không đổi hồ sơ.
      * Chỉ ticket gọi, trong transaction gửi lại phiếu; ticket đã kiểm số CCCD mới không trùng hồ sơ khác.
+     * Đổi loại tài khoản làm đổi số tài khoản của loại cũ và loại mới, nên xóa cache danh sách loại tài khoản.
      */
+    @CacheEvict(cacheNames = CatalogCacheConfig.ACCOUNT_TYPES, key = CatalogCacheConfig.LIST_KEY)
     public void revisePendingAccount(Long accountId, Long accountTypeId, CustomerProfile profile, Long branchId) {
         if (!accountMapper.accountTypeExists(accountTypeId)) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy loại tài khoản");
