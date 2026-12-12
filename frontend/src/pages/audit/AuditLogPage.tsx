@@ -16,6 +16,7 @@ import {
   OBJECT_TYPE_FILTER_OPTIONS,
   OBJECT_TYPE_LABELS,
   SCREEN_LABELS,
+  systemActorLabel,
 } from './auditLabels.ts'
 import {
   AUDIT_LOGS_QUERY_KEY,
@@ -177,8 +178,8 @@ const COLUMNS: TableColumnsType<AuditLogItem> = [
   {
     title: 'Người thực hiện',
     dataIndex: 'employeeName',
-    render: (employeeName: string | null) =>
-      employeeName ?? <Typography.Text type="secondary">Hệ thống</Typography.Text>,
+    render: (employeeName: string | null, item) =>
+      employeeName ?? <Typography.Text type="secondary">{systemActorLabel(item.objectType)}</Typography.Text>,
   },
   { title: 'Hành động', key: 'action', render: (_value, item) => actionLabel(item.objectType, item.action) },
   { title: 'Đối tượng', key: 'object', render: (_value, item) => <ObjectCell item={item} /> },

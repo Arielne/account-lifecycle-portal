@@ -1,6 +1,7 @@
 // Nhãn tiếng Việt cho mã của audit log (spec admin mục 4): database lưu mã, màn Audit log hiện nhãn.
 
 export const OBJECT_TYPE_LABELS: Record<string, string> = {
+  ACCOUNT: 'Tài khoản',
   ACCOUNT_TYPE: 'Loại TK',
   BRANCH: 'Chi nhánh',
   EMPLOYEE: 'Nhân viên',
@@ -40,7 +41,13 @@ const EMPLOYEE_ACTION_LABELS: Record<string, string> = {
   SELF_REGISTER: 'Tự đăng ký',
 }
 
+/** Hành động trên tài khoản: hiện chỉ job Ngủ đông ghi (CN-25, spec khách hàng tài khoản mục 11). */
+const ACCOUNT_ACTION_LABELS: Record<string, string> = {
+  CHANGE_STATUS: 'Đổi trạng thái',
+}
+
 const ACTION_LABELS_BY_OBJECT: Record<string, Record<string, string>> = {
+  ACCOUNT: ACCOUNT_ACTION_LABELS,
   EMPLOYEE: EMPLOYEE_ACTION_LABELS,
   TICKET: TICKET_ACTION_LABELS,
 }
@@ -49,6 +56,14 @@ const ACTION_LABELS_BY_OBJECT: Record<string, Record<string, string>> = {
 export function actionLabel(objectType: string, action: string): string {
   const labels = ACTION_LABELS_BY_OBJECT[objectType] ?? CATALOG_ACTION_LABELS
   return labels[action] ?? action
+}
+
+/**
+ * Người thực hiện của dòng không có nhân viên. Dòng có đối tượng Tài khoản mà không có người làm chỉ do job Ngủ đông
+ * ghi, vì tài khoản đổi theo phiếu được ghi ở dòng của phiếu.
+ */
+export function systemActorLabel(objectType: string): string {
+  return objectType === 'ACCOUNT' ? 'Hệ thống (job)' : 'Hệ thống'
 }
 
 /** Lựa chọn của ô lọc Hành động: lọc theo mã, kết hợp với ô Đối tượng để ra đúng hành động. */
@@ -60,6 +75,7 @@ export const ACTION_FILTER_OPTIONS = [
   { value: 'LOCK', label: 'Khóa' },
   { value: 'UNLOCK', label: 'Mở khóa' },
   { value: 'SELF_REGISTER', label: 'Tự đăng ký' },
+  { value: 'CHANGE_STATUS', label: 'Đổi trạng thái' },
 ]
 
 export const OBJECT_TYPE_FILTER_OPTIONS = Object.keys(OBJECT_TYPE_LABELS).map((objectType) => ({

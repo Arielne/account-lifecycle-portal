@@ -22,7 +22,7 @@ Không làm:
 
 - Import và phiếu lô (CN-18): kiểm tra file, tạo cả lô khi duyệt, mail tổng kết, bảng khách trong lô ở trang 2.4. Spec này chỉ chừa chỗ nối: loại phiếu, nhánh BPMN gọi bean của `importbatch`, cột phải màn Chờ duyệt chỉ có số dòng và nút mở trang 2.4.
 - Màn Tổng quan (CN-06): làm theo spec riêng. Spec này tạo hàm "quá 24 giờ" (mục 3.2) để Tổng quan gọi lại, không tự định nghĩa lần nữa.
-- Job Ngủ đông (CN-25): làm cùng các việc chạy nền; job đó phải ghi bảng lịch sử trạng thái ở mục 3.3 và bỏ qua tài khoản có phiếu Chờ duyệt (D7).
+- Job Ngủ đông (CN-25): spec ở `docs/modules/customer-account.md` mục 11; job ghi bảng lịch sử trạng thái ở mục 3.3 và bỏ qua tài khoản có phiếu Chờ duyệt (D7).
 
 ## 2. File mới và file sửa
 

@@ -18,7 +18,7 @@ Không làm:
 
 - Tạo, sửa khách hàng và tài khoản: chỉ đi qua phiếu (CN-11, CN-18).
 - Lịch sử phiếu (tab Phiếu yêu cầu ở chi tiết khách hàng, bảng Lịch sử phiếu ở chi tiết tài khoản), Timeline vòng đời, "Mở bởi", "Duyệt mở bởi": cần dữ liệu và API của module phiếu, làm trong spec phiếu. Lần này dựng sẵn khung, hiện trạng thái rỗng (C3). Spec phiếu phải nối đủ 4 chỗ này.
-- Job chuyển Ngủ đông (CN-25): làm cùng các việc chạy nền.
+- Job chuyển Ngủ đông (CN-25): làm sau, spec ở mục 11.
 - State pattern cho việc đổi trạng thái: làm cùng module phiếu, vì lần này chưa có thao tác nào đổi trạng thái.
 
 ## 2. File mới và file sửa
@@ -198,3 +198,73 @@ Chia 2 Pull Request (C6), nhánh sau tạo khi PR trước đã merge:
 7. C7: bộ lọc của màn Tài khoản ghi lên URL vì không chứa thông tin cá nhân; từ khóa của màn Khách hàng thì không, vì có thể là số CCCD.
 8. C8: không ghi Audit log khi xem hoặc tìm khách, kể cả tìm theo CCCD, vì CN-26 chỉ ghi thao tác ghi dữ liệu. Muốn lưu dấu vết tra cứu thì sửa CN-26 trước.
 9. C9 (14/11/2026): không làm nút "Mở tài khoản cho khách mới" ở đầu màn Khách hàng có trong bản thiết kế `KhachHang`. Giao dịch viên mở tài khoản cho khách mới từ mục menu Tạo phiếu; khách đã có thì dùng nút "Mở thêm tài khoản" ở chi tiết khách hàng.
+
+## 11. Job chuyển Ngủ đông (CN-25)
+
+Hệ thống tự chuyển tài khoản Hoạt động sang Ngủ đông mỗi đêm; đây là ngoại lệ duy nhất không đi qua phiếu (QT-02). Job nằm trong database: Stored Procedure `app.mark_dormant_accounts`, pg_cron gọi lúc 0 giờ giờ Việt Nam. Không có API, không có màn mới: kết quả hiện ở Vòng đời tài khoản (bước "Tự chuyển trạng thái" đã có) và màn Audit log. Các điểm đã chốt ở mục 11.6.
+
+File: script Flyway `V18__job_ngu_dong.sql`, test `account/DormantAccountJobIT`, nhãn mới ở `pages/audit`.
+
+### 11.1 Chọn tài khoản
+
+Tài khoản được chuyển khi đủ cả 3 điều kiện:
+
+1. Đang Hoạt động. Phong tỏa, Chờ mở, Đã đóng không xét, vì bảng ở mục 2.1 của `docs/01-chuc-nang.md` chỉ có Hoạt động → Ngủ đông.
+2. Đủ số tháng không giao dịch (N1): ngày giao dịch gần nhất cộng số tháng "Chuyển ngủ đông sau" của loại tài khoản không sau hôm nay. Ví dụ giao dịch gần nhất 11/12/2025, loại 12 tháng: lần chạy 0 giờ ngày 11/12/2026 chuyển, lần chạy ngày 10/12/2026 chưa. Cộng tháng theo lịch của Postgres (`make_interval`): 31/08 cộng 6 tháng là 28/02.
+3. Không có phiếu Chờ duyệt (D7 của spec phiếu); đêm sau khi phiếu xong mới xét lại. Phiếu Bị từ chối không chặn.
+
+- Hôm nay tính theo giờ Việt Nam: `(run_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`. Không dùng `CURRENT_DATE`: Supabase chạy giờ UTC, lúc 0 giờ Việt Nam thì `CURRENT_DATE` vẫn là hôm qua.
+- `run_at` là tham số của procedure, mặc định `now()` (N2). pg_cron gọi không truyền tham số nên dùng giờ thật; test truyền một thời điểm cố định để kiểm ngày ranh giới và giờ Việt Nam.
+- Số tháng đọc từ loại tài khoản lúc chạy: Admin giảm số tháng thì ngay đêm đó job chuyển theo số mới (CN-20).
+
+### 11.2 Mỗi tài khoản được chuyển
+
+Cả lần chạy là một transaction. Với từng tài khoản, theo thứ tự id:
+
+1. Khóa dòng tài khoản (`FOR UPDATE`) như khi duyệt phiếu (spec phiếu mục 5), để job và một lần duyệt phiếu trên cùng tài khoản phải chờ nhau. Dòng vừa được phiếu đổi sang trạng thái khác thì không còn Hoạt động và được bỏ qua.
+2. Đặt Ngủ đông, `updated_at = now()`; giữ nguyên ngày giao dịch gần nhất.
+3. Ghi 1 dòng `account_status_history`: Hoạt động → Ngủ đông, `ticket_id` và `changed_by` rỗng (spec phiếu mục 3.3).
+4. Ghi 1 dòng `audit_log` (N3): `employee_id` rỗng, `action` là `CHANGE_STATUS`, `object_type` là `ACCOUNT`, `object_id` là số tài khoản, mô tả "Hoạt động → Ngủ đông · Không phát sinh giao dịch trong 12 tháng", `source` là tên procedure, IP và mã request rỗng. Job chạy trong database nên không đi qua `AuditAspect`; procedure tự ghi, cùng transaction.
+
+- Một câu lỗi thì cả lần chạy bị hủy, không tài khoản nào bị chuyển; pg_cron ghi lỗi vào `cron.job_run_details`.
+- Chạy lại trong cùng ngày không chuyển thêm và không ghi thêm dòng nào.
+- Phiếu tạo đúng lúc job đang chạy có thể không được job thấy; khi duyệt phiếu đó, bước kiểm trạng thái báo 409 (spec phiếu mục 5). Trường hợp này đã được xử lý sẵn.
+- Gỡ phong tỏa giữ ngày giao dịch cũ (mục 2 của `docs/01-chuc-nang.md`), nên tài khoản bị Phong tỏa lâu có thể sang Ngủ đông ngay đêm được gỡ (N5).
+
+### 11.3 Màn Audit log
+
+- Nhãn mới: đối tượng `ACCOUNT` "Tài khoản", hành động `CHANGE_STATUS` "Đổi trạng thái" (có trong ô lọc Hành động).
+- Người thực hiện của dòng này hiện "Hệ thống (job)" như CN-25 và bản thiết kế 3.5. Dòng có đối tượng Tài khoản mà không có người làm chỉ do job ghi, vì tài khoản đổi theo phiếu được ghi ở dòng của phiếu (spec phiếu mục 12).
+- Bản thiết kế 3.5 gộp cả lần chạy thành 1 dòng "12 tài khoản"; mục này ghi 1 dòng cho mỗi tài khoản (N3).
+
+### 11.4 Lịch pg_cron
+
+- Script Flyway chỉ tạo procedure trong schema `app`, không gọi pg_cron (N4). Vì vậy Flyway chạy được trên Postgres không có pg_cron, như Postgres của Testcontainers.
+- Trên Supabase, làm một lần sau khi Pull Request đã merge và backend đã chạy script:
+  1. Bật pg_cron: Dashboard → Integrations → Cron → bật extension `pg_cron`.
+  2. Đặt lịch ở SQL Editor: `select cron.schedule('mark-dormant-accounts', '0 17 * * *', 'CALL app.mark_dormant_accounts()');`. pg_cron tính giờ GMT, nên `0 17 * * *` là 0 giờ Việt Nam. Gọi lại với cùng tên thì thay lịch cũ, không tạo job thứ hai.
+  3. Xem các lần chạy: Integrations → Cron → Jobs → History (bảng `cron.job_run_details`, không tự dọn, mỗi đêm 1 dòng).
+- Supabase gói Free bị tạm dừng thì job không chạy; lần chạy sau vẫn bắt được tài khoản đã quá hạn, vì điều kiện là "không sau hôm nay".
+- Đêm đầu sau khi đặt lịch, 6 tài khoản Hoạt động đã quá hạn của dữ liệu mẫu sẽ sang Ngủ đông. Muốn chạy ngay lúc demo thì gọi `CALL app.mark_dormant_accounts();` ở SQL Editor.
+
+### 11.5 Test
+
+`DormantAccountJobIT` chạy trên Postgres của Testcontainers, gọi thẳng procedure (setup.md mục 5), tự tạo dữ liệu:
+
+1. Tài khoản quá hạn → Ngủ đông, có 1 dòng lịch sử không phiếu, không người làm, có 1 dòng audit của Hệ thống ghi số tài khoản.
+2. Đúng ngày tròn số tháng → chuyển; trước đó 1 ngày → giữ Hoạt động, không có dòng lịch sử, không có dòng audit.
+3. Có phiếu Chờ duyệt → giữ (D7); có phiếu Bị từ chối → vẫn chuyển.
+4. Phong tỏa đã quá hạn → giữ Phong tỏa.
+5. Cùng ngày giao dịch gần nhất: loại 6 tháng bị chuyển, loại 24 tháng chưa.
+6. Giờ Việt Nam: tài khoản đến hạn ngày 11/12/2026 chưa chuyển khi chạy lúc 16:59:59 GMT ngày 10/12 (23:59:59 giờ Việt Nam), chuyển khi chạy lúc 17:00 GMT (0 giờ ngày 11/12 giờ Việt Nam).
+7. Gọi 2 lần → lần 2 không thêm dòng lịch sử, không thêm dòng audit.
+
+Frontend: màn Audit log hiện "Hệ thống (job)", "Đổi trạng thái", "Tài khoản <số>".
+
+### 11.6 Đã chốt (12/12/2026)
+
+1. N1: tài khoản sang Ngủ đông ở lần chạy 0 giờ của ngày tròn số tháng tính từ ngày giao dịch gần nhất. Đây cũng là ngày của dòng lịch sử Ngủ đông trong dữ liệu mẫu (spec phiếu mục 3.3), nên tài khoản mẫu và tài khoản do job chuyển theo cùng một quy tắc.
+2. N2: procedure có tham số `run_at`, mặc định `now()`. Không có tham số này thì test chỉ chạy được theo giờ thật của máy, không kiểm được ngày ranh giới và giờ Việt Nam.
+3. N3: mỗi tài khoản được chuyển ghi 1 dòng audit, không gộp cả lần chạy thành 1 dòng như bản thiết kế 3.5. `object_id` là mã của một đối tượng như mọi dòng khác, và Admin thấy đúng tài khoản nào bị chuyển.
+4. N4: lịch pg_cron đặt bằng tay một lần trên Supabase, ngoài Flyway; script chỉ đụng schema `app` và chạy được trên mọi Postgres. Nếu để script tự đặt lịch khi có pg_cron thì script chạy trước lúc bật pg_cron vẫn phải đặt lịch bằng tay.
+5. N5: Gỡ phong tỏa vẫn giữ ngày giao dịch gần nhất như mục 2 của `docs/01-chuc-nang.md`; chấp nhận hệ quả ghi ở mục 11.2.
