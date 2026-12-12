@@ -35,7 +35,7 @@ function auditItem(id: number, values: Partial<AuditLogItem>): AuditLogItem {
 
 function renderPage() {
   vi.mocked(fetchAuditLogs).mockResolvedValue({
-    total: 3,
+    total: 4,
     items: [
       auditItem(1, {
         description: 'Sửa 2 trường: Địa chỉ, Số điện thoại',
@@ -57,6 +57,14 @@ function renderPage() {
         objectId: 'khoa.tm@nhdemo.local',
         objectName: 'Trần Minh Khoa',
         description: 'Trần Minh Khoa',
+        ipAddress: null,
+      }),
+      auditItem(4, {
+        employeeName: null,
+        action: 'CHANGE_STATUS',
+        objectType: 'ACCOUNT',
+        objectId: '1020000002',
+        description: 'Hoạt động → Ngủ đông · Không phát sinh giao dịch trong 12 tháng',
         ipAddress: null,
       }),
     ],
@@ -113,5 +121,18 @@ describe('Màn Audit log', () => {
     expect(screen.queryByText('UPDATE')).not.toBeInTheDocument()
     expect(screen.queryByText('LOCK')).not.toBeInTheDocument()
     expect(screen.queryByText('BRANCH', { exact: false })).not.toBeInTheDocument()
+  })
+
+  it('Dòng của job Ngủ đông: người làm Hệ thống (job), hành động Đổi trạng thái, đối tượng Tài khoản (CN-25)', async () => {
+    // Chuẩn bị, chạy
+    renderPage()
+
+    // Kiểm tra kết quả
+    const jobRow = await rowWith('Đổi trạng thái')
+    expect(within(jobRow).getByText('Hệ thống (job)')).toBeInTheDocument()
+    expect(within(jobRow).getByText('Tài khoản', { exact: false })).toBeInTheDocument()
+    expect(within(jobRow).getByText('1020000002')).toBeInTheDocument()
+    expect(screen.queryByText('CHANGE_STATUS')).not.toBeInTheDocument()
+    expect(screen.queryByText('ACCOUNT')).not.toBeInTheDocument()
   })
 })
