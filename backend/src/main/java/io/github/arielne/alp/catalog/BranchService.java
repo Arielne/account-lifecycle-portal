@@ -6,6 +6,8 @@ import io.github.arielne.alp.common.BusinessException;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Nghiệp vụ chi nhánh (CN-21): mã không trùng (sửa được mã, vẫn kiểm tra trùng); không xóa khi còn nhân viên,
  * khách hàng, tài khoản hoặc phiếu thuộc chi nhánh (QT-08). Mỗi lần thêm, sửa, xóa ghi audit log (CN-26).
+ * Danh sách được cache ở Redis (spec admin mục 12); thêm, sửa, xóa thì xóa key sau khi commit.
  */
 @Service
 @RequiredArgsConstructor
@@ -21,6 +24,8 @@ public class BranchService {
     private final BranchMapper branchMapper;
     private final AuditNote auditNote;
 
+    /** Cache-Aside: đọc Redis trước; không có thì đọc database rồi ghi vào Redis. */
+    @Cacheable(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)
     public List<Branch> findAll() {
         return branchMapper.findAll();
     }
@@ -32,6 +37,7 @@ public class BranchService {
 
     @Transactional
     @Audited(action = "CREATE", objectType = "BRANCH")
+    @CacheEvict(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)
     public Branch create(BranchRequest request) {
         checkCodeNotUsed(request.code());
         Branch branch = new Branch();
@@ -45,6 +51,7 @@ public class BranchService {
 
     @Transactional
     @Audited(action = "UPDATE", objectType = "BRANCH")
+    @CacheEvict(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)
     public Branch update(Long id, BranchRequest request) {
         Branch branch = findExisting(id);
         if (!branch.getCode().equals(request.code())) {
@@ -65,6 +72,7 @@ public class BranchService {
 
     @Transactional
     @Audited(action = "DELETE", objectType = "BRANCH")
+    @CacheEvict(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)
     public void delete(Long id) {
         Branch branch = findExisting(id);
         String usage = describeUsage(branchMapper.findUsage(id));

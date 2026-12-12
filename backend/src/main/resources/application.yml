@@ -60,6 +60,10 @@ spring:
     redis:
       host: localhost
       port: 6379
+  # Cache danh mục (@Cacheable) cũng lưu ở Redis này (spec admin mục 12). Ghi rõ redis: thiếu cấu hình Redis thì app
+  # báo lỗi lúc khởi động, không lặng lẽ dùng cache trong bộ nhớ.
+  cache:
+    type: redis
   # Mail gửi qua SMTP của Mailpit (chỉ giữ mail để xem). Trên máy là localhost; trong Docker, Compose đặt SPRING_MAIL_HOST=mailpit.
   mail:
     host: localhost

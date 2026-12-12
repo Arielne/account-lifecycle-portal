@@ -1,5 +1,6 @@
 package io.github.arielne.alp.employee;
 
+import io.github.arielne.alp.catalog.CatalogCacheConfig;
 import io.github.arielne.alp.common.AuditNote;
 import io.github.arielne.alp.common.Audited;
 import io.github.arielne.alp.common.BusinessException;
@@ -15,6 +16,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,9 +58,13 @@ public class EmployeeManagementService {
         return items;
     }
 
-    /** Tạo user trên KeyCloak, lưu hồ sơ, gán role, rồi KeyCloak gửi mail để người đó tự đặt mật khẩu. */
+    /**
+     * Tạo user trên KeyCloak, lưu hồ sơ, gán role, rồi KeyCloak gửi mail để người đó tự đặt mật khẩu.
+     * Số nhân viên của chi nhánh đổi, nên xóa cache danh sách chi nhánh sau khi commit (spec admin mục 12.2).
+     */
     @Transactional
     @Audited(action = "CREATE", objectType = "EMPLOYEE")
+    @CacheEvict(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)
     public void create(EmployeeCreateRequest request) {
         String email = normalizeEmail(request.email());
         NameParts name = NameParts.fromFullName(request.fullName());
@@ -81,9 +87,13 @@ public class EmployeeManagementService {
         auditNote.setDescription(name.fullName());
     }
 
-    /** Sửa họ tên, email (trên KeyCloak trước, thành công mới lưu database) và chi nhánh. */
+    /**
+     * Sửa họ tên, email (trên KeyCloak trước, thành công mới lưu database) và chi nhánh. Đổi chi nhánh làm đổi số nhân
+     * viên của chi nhánh, nên xóa cache danh sách chi nhánh sau khi commit.
+     */
     @Transactional
     @Audited(action = "UPDATE", objectType = "EMPLOYEE")
+    @CacheEvict(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)
     public void update(Long id, EmployeeUpdateRequest request) {
         Employee employee = findExisting(id);
         String email = normalizeEmail(request.email());
