@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mẫu BC-TK-01, báo cáo Danh sách tài khoản (spec báo cáo mục 5.1, 6.2; bản thiết kế 3.14). A4 dọc; dải tiêu đề chỉ ở
+     trang 1; tiêu đề cột lặp mỗi trang; đầu mỗi nhóm có số tài khoản của nhóm; dòng tổng cuối báo cáo tính sẵn ở Java.
+     Phần đầu và chân trang chép giống bc-tk-02, bc-pyc-01. -->
+<jasperReport name="bc-tk-01" pageWidth="595" pageHeight="842" whenNoDataType="AllSectionsNoDetail"
+		columnWidth="529" leftMargin="33" rightMargin="33" topMargin="30" bottomMargin="24">
+	<template><![CDATA["reports/styles.jrtx"]]></template>
+	<parameter name="maMau" class="java.lang.String"/>
+	<parameter name="xuatLuc" class="java.lang.String"/>
+	<parameter name="nguoiXuat" class="java.lang.String"/>
+	<parameter name="tongKet" class="java.lang.String"/>
+	<parameter name="chiNhanh" class="java.lang.String"/>
+	<parameter name="trangThai" class="java.lang.String"/>
+	<parameter name="ngayMo" class="java.lang.String"/>
+	<parameter name="nhomTheo" class="java.lang.String"/>
+	<field name="accountNumber" class="java.lang.String"/>
+	<field name="customerName" class="java.lang.String"/>
+	<field name="cccd" class="java.lang.String"/>
+	<field name="accountTypeName" class="java.lang.String"/>
+	<field name="openedAtText" class="java.lang.String"/>
+	<field name="groupKey" class="java.lang.String"/>
+	<field name="groupTitle" class="java.lang.String"/>
+	<group name="nhom" minHeightToStartNewPage="60">
+		<expression><![CDATA[$F{groupKey}]]></expression>
+		<groupHeader>
+			<band height="22">
+				<element kind="textField" x="0" y="0" width="529" height="22" style="GroupHeader">
+					<expression><![CDATA[$F{groupTitle}]]></expression>
+				</element>
+			</band>
+		</groupHeader>
+	</group>
+	<title height="136">
+		<element kind="rectangle" x="0" y="0" width="24" height="24"
+				forecolor="#1554C0" backcolor="#1554C0" radius="5"/>
+		<element kind="staticText" x="0" y="0" width="24" height="24" style="Logo">
+			<text><![CDATA[D]]></text>
+		</element>
+		<element kind="staticText" x="32" y="0" width="240" height="14" style="BankName">
+			<text><![CDATA[NGÂN HÀNG DEMO]]></text>
+		</element>
+		<element kind="staticText" x="32" y="14" width="240" height="12" style="Caption">
+			<text><![CDATA[Admin Portal · dữ liệu giả lập]]></text>
+		</element>
+		<element kind="textField" x="279" y="0" width="250" height="12" style="Caption" hTextAlign="Right">
+			<expression><![CDATA["Mẫu: " + $P{maMau}]]></expression>
+		</element>
+		<element kind="textField" x="279" y="12" width="250" height="12" style="Caption" hTextAlign="Right">
+			<expression><![CDATA["Xuất lúc: " + $P{xuatLuc}]]></expression>
+		</element>
+		<element kind="line" x="0" y="33" width="529" height="1">
+			<pen lineWidth="1.5" lineColor="#1554C0"/>
+		</element>
+		<element kind="staticText" x="0" y="44" width="529" height="19" style="Title">
+			<text><![CDATA[BÁO CÁO DANH SÁCH TÀI KHOẢN]]></text>
+		</element>
+		<element kind="textField" x="0" y="63" width="529" height="14" style="Subtitle">
+			<expression><![CDATA["Nhóm theo " + $P{nhomTheo}.toLowerCase(java.util.Locale.ROOT)]]></expression>
+		</element>
+		<element kind="frame" x="0" y="86" width="529" height="38" style="ParamBox">
+			<element kind="textField" x="9" y="6" width="246" height="12" style="Param">
+				<expression><![CDATA["<style forecolor='#566173'>Chi nhánh:</style> " +
+					net.sf.jasperreports.engine.util.JRStringUtil.xmlEncode($P{chiNhanh})]]></expression>
+			</element>
+			<element kind="textField" x="273" y="6" width="246" height="12" style="Param">
+				<expression><![CDATA["<style forecolor='#566173'>Trạng thái:</style> " +
+					net.sf.jasperreports.engine.util.JRStringUtil.xmlEncode($P{trangThai})]]></expression>
+			</element>
+			<element kind="textField" x="9" y="20" width="246" height="12" style="Param">
+				<expression><![CDATA["<style forecolor='#566173'>Ngày mở:</style> " +
+					net.sf.jasperreports.engine.util.JRStringUtil.xmlEncode($P{ngayMo})]]></expression>
+			</element>
+			<element kind="textField" x="273" y="20" width="246" height="12" style="Param">
+				<expression><![CDATA["<style forecolor='#566173'>Nhóm theo:</style> " +
+					net.sf.jasperreports.engine.util.JRStringUtil.xmlEncode($P{nhomTheo})]]></expression>
+			</element>
+		</element>
+	</title>
+	<columnHeader height="21">
+		<element kind="staticText" x="0" y="0" width="33" height="21" style="ColumnHeaderNumber">
+			<text><![CDATA[STT]]></text>
+		</element>
+		<element kind="staticText" x="33" y="0" width="86" height="21" style="ColumnHeader">
+			<text><![CDATA[Số tài khoản]]></text>
+		</element>
+		<element kind="staticText" x="119" y="0" width="142" height="21" style="ColumnHeader">
+			<text><![CDATA[Chủ tài khoản]]></text>
+		</element>
+		<element kind="staticText" x="261" y="0" width="88" height="21" style="ColumnHeader">
+			<text><![CDATA[CCCD]]></text>
+		</element>
+		<element kind="staticText" x="349" y="0" width="114" height="21" style="ColumnHeader">
+			<text><![CDATA[Loại tài khoản]]></text>
+		</element>
+		<element kind="staticText" x="463" y="0" width="66" height="21" style="ColumnHeader">
+			<text><![CDATA[Ngày mở]]></text>
+		</element>
+	</columnHeader>
+	<detail>
+		<band height="19">
+			<element kind="textField" x="0" y="0" width="33" height="19"
+					stretchType="ContainerHeight" style="CellNumber">
+				<expression><![CDATA[$V{REPORT_COUNT}]]></expression>
+			</element>
+			<element kind="textField" x="33" y="0" width="86" height="19" stretchType="ContainerHeight" style="Cell">
+				<expression><![CDATA[$F{accountNumber}]]></expression>
+			</element>
+			<element kind="textField" x="119" y="0" width="142" height="19"
+					stretchType="ContainerHeight" textAdjust="StretchHeight" style="Cell">
+				<expression><![CDATA[$F{customerName}]]></expression>
+			</element>
+			<element kind="textField" x="261" y="0" width="88" height="19"
+					stretchType="ContainerHeight" blankWhenNull="true" style="Cell">
+				<expression><![CDATA[$F{cccd}]]></expression>
+			</element>
+			<element kind="textField" x="349" y="0" width="114" height="19"
+					stretchType="ContainerHeight" textAdjust="StretchHeight" style="Cell">
+				<expression><![CDATA[$F{accountTypeName}]]></expression>
+			</element>
+			<element kind="textField" x="463" y="0" width="66" height="19" stretchType="ContainerHeight" style="Cell">
+				<expression><![CDATA[$F{openedAtText}]]></expression>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="34">
+		<element kind="staticText" x="0" y="0" width="529" height="12" style="Caption">
+			<text><![CDATA[Còn tiếp ở trang sau…]]></text>
+		</element>
+		<element kind="line" x="0" y="15" width="529" height="1" style="FooterLine"/>
+		<element kind="textField" x="0" y="20" width="400" height="12" style="Caption">
+			<expression><![CDATA["Người xuất: " + $P{nguoiXuat}]]></expression>
+		</element>
+		<element kind="textField" x="400" y="20" width="105" height="12" style="Caption" hTextAlign="Right">
+			<expression><![CDATA["Trang " + $V{PAGE_NUMBER} + " /"]]></expression>
+		</element>
+		<element kind="textField" x="505" y="20" width="24" height="12" style="Caption" evaluationTime="Report">
+			<box leftPadding="3"/>
+			<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+	<lastPageFooter height="34">
+		<element kind="line" x="0" y="15" width="529" height="1" style="FooterLine"/>
+		<element kind="textField" x="0" y="20" width="400" height="12" style="Caption">
+			<expression><![CDATA["Người xuất: " + $P{nguoiXuat}]]></expression>
+		</element>
+		<element kind="textField" x="400" y="20" width="105" height="12" style="Caption" hTextAlign="Right">
+			<expression><![CDATA["Trang " + $V{PAGE_NUMBER} + " /"]]></expression>
+		</element>
+		<element kind="textField" x="505" y="20" width="24" height="12" style="Caption" evaluationTime="Report">
+			<box leftPadding="3"/>
+			<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
+		</element>
+	</lastPageFooter>
+	<summary height="26">
+		<element kind="textField" x="0" y="6" width="529" height="18" style="Summary" textAdjust="StretchHeight">
+			<expression><![CDATA[$P{tongKet}]]></expression>
+		</element>
+	</summary>
+</jasperReport>

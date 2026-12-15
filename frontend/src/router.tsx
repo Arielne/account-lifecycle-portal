@@ -20,6 +20,7 @@ import {
   DashboardPage,
   EditTicketPage,
   EmployeePage,
+  ExportPage,
   ImportPage,
   PendingReviewPage,
   TicketDetailPage,
@@ -39,6 +40,7 @@ const PAGE_ELEMENTS: Record<string, ReactNode> = {
   '/danh-muc/chi-nhanh': <BranchPage />,
   '/nhan-vien': <EmployeePage />,
   '/bao-cao/import': <ImportPage />,
+  '/bao-cao/export': <ExportPage />,
   '/audit-log': <AuditLogPage />,
 }
 

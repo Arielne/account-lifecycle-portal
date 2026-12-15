@@ -1,5 +1,6 @@
 // Test 9, 10 (spec auth mục 8): chặn route theo role và màn Chờ cấp quyền; trang /loi-dang-nhap không cần đăng nhập.
-// Dùng đúng danh sách route của app, chỉ thay trình duyệt thật bằng MemoryRouter và thay /api/me bằng hàm giả.
+// Dùng đúng danh sách route của app, chỉ thay trình duyệt thật bằng MemoryRouter và thay /api/me, các API của màn Xuất
+// báo cáo bằng hàm giả.
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -11,6 +12,16 @@ import { routes } from './router.tsx'
 vi.mock('./pages/auth/currentUser.ts', async (importOriginal) => {
   const original = await importOriginal<typeof import('./pages/auth/currentUser.ts')>()
   return { ...original, fetchCurrentUser: vi.fn() }
+})
+
+vi.mock('./pages/report/reportApi.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./pages/report/reportApi.ts')>()
+  return { ...original, fetchReportPreview: vi.fn().mockResolvedValue({ rows: [], total: 0 }) }
+})
+
+vi.mock('./pages/catalog/branchApi.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./pages/catalog/branchApi.ts')>()
+  return { ...original, fetchBranches: vi.fn().mockResolvedValue([]) }
 })
 
 function renderAt(path: string, roles: AppRole[]) {
@@ -41,12 +52,12 @@ describe('Chặn route theo role', () => {
     expect(await screen.findByText('Bạn không có quyền truy cập trang này.')).toBeInTheDocument()
   })
 
-  it('Giao dịch viên vào /bao-cao/export thì qua được, thấy trang chờ của màn chưa làm', async () => {
-    // Chuẩn bị, chạy: màn Xuất báo cáo chưa làm (màn Tất cả phiếu ở /phieu nay đã có)
+  it('Giao dịch viên vào /bao-cao/export thì qua được, thấy màn Xuất báo cáo', async () => {
+    // Chuẩn bị, chạy
     renderAt('/bao-cao/export', ['MAKER'])
 
-    // Kiểm tra kết quả
-    expect(await screen.findByText('Màn này đang được xây dựng.')).toBeInTheDocument()
+    // Kiểm tra kết quả: màn tải bằng React.lazy, lần tải đầu khi chạy cả bộ test có thể quá 1 giây mặc định của findBy
+    expect(await screen.findByRole('radiogroup', { name: 'Loại báo cáo' }, { timeout: 5000 })).toBeInTheDocument()
     expect(screen.queryByText('Bạn không có quyền truy cập trang này.')).not.toBeInTheDocument()
   })
 

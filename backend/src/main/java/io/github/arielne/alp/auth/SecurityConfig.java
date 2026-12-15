@@ -100,6 +100,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/imports/template", "/api/imports/*/error-file")
                 .hasRole("MAKER")
                 .requestMatchers("/api/imports/**").hasAnyRole("MAKER", "CHECKER")
+                // Xuất báo cáo (CN-19, spec báo cáo mục 4): Giao dịch viên, Kiểm soát viên; Admin không vào.
+                .requestMatchers("/api/reports/**").hasAnyRole("MAKER", "CHECKER")
                 .requestMatchers("/api/**").hasAnyRole("MAKER", "CHECKER", "ADMIN")
                 .anyRequest().authenticated();
     }

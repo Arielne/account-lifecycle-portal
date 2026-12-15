@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Kiểu chữ, màu dùng chung cho 3 mẫu PDF (spec báo cáo mục 6.2, bản thiết kế 3.14). Mọi chữ dùng Be Vietnam Pro (R5);
+     cỡ chữ, khoảng cách đổi từ px của bản thiết kế sang pt (1 px = 0,75 pt). -->
+<jasperTemplate>
+	<style name="Base" forecolor="#1B2333" fontName="Be Vietnam Pro" fontSize="9.0"/>
+	<style name="Caption" style="Base" forecolor="#566173" fontSize="8.0"/>
+	<style name="BankName" style="Base" fontSize="10.5" bold="true"/>
+	<style name="Logo" style="Base" forecolor="#FFFFFF" fontSize="13.0" bold="true" hTextAlign="Center"
+		vTextAlign="Middle"/>
+	<style name="Title" style="Base" fontSize="13.5" bold="true" hTextAlign="Center"/>
+	<style name="Subtitle" style="Base" forecolor="#566173" hTextAlign="Center"/>
+	<style name="ParamBox" mode="Opaque" backcolor="#F7F8FA">
+		<box>
+			<pen lineWidth="0.75" lineColor="#D5DAE1"/>
+		</box>
+	</style>
+	<style name="Param" style="Base" markup="styled"/>
+	<style name="ColumnHeader" style="Base" mode="Opaque" backcolor="#E9EDF3" bold="true" vTextAlign="Middle">
+		<box leftPadding="5" rightPadding="5">
+			<topPen lineWidth="0.75" lineColor="#1B2333"/>
+			<bottomPen lineWidth="0.75" lineColor="#1B2333"/>
+		</box>
+	</style>
+	<style name="ColumnHeaderNumber" style="ColumnHeader" hTextAlign="Right"/>
+	<style name="GroupHeader" style="Base" mode="Opaque" forecolor="#1E6B34" backcolor="#EBF9EF" bold="true"
+		vTextAlign="Middle">
+		<box leftPadding="5" rightPadding="5">
+			<bottomPen lineWidth="0.75" lineColor="#1E6B34"/>
+		</box>
+	</style>
+	<style name="Cell" style="Base" vTextAlign="Middle">
+		<box topPadding="3" leftPadding="5" bottomPadding="3" rightPadding="5">
+			<bottomPen lineWidth="0.75" lineColor="#E6E9EE"/>
+		</box>
+	</style>
+	<style name="CellNumber" style="Cell" hTextAlign="Right"/>
+	<style name="Summary" style="Base" bold="true" vTextAlign="Middle">
+		<box leftPadding="5" rightPadding="5">
+			<topPen lineWidth="0.75" lineColor="#1B2333"/>
+		</box>
+	</style>
+	<style name="FooterLine">
+		<pen lineWidth="0.75" lineColor="#D5DAE1"/>
+	</style>
+</jasperTemplate>
