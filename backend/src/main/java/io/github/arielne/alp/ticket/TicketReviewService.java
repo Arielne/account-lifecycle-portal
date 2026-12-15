@@ -6,8 +6,12 @@ import io.github.arielne.alp.auth.CurrentEmployeeService;
 import io.github.arielne.alp.common.AuditNote;
 import io.github.arielne.alp.common.Audited;
 import io.github.arielne.alp.common.BusinessException;
+import io.github.arielne.alp.common.OutboxEvents;
+import io.github.arielne.alp.common.OutboxWriter;
 import io.github.arielne.alp.ticket.workflow.TicketWorkflow;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,25 +34,63 @@ public class TicketReviewService {
     private final TicketWorkflow ticketWorkflow;
     private final CurrentEmployeeService currentEmployeeService;
     private final AuditNote auditNote;
+    private final OutboxWriter outboxWriter;
 
     /**
      * Duyệt phiếu, mọi bước trong 1 transaction (mục 8.1): khóa phiếu, kiểm, ghi Đã duyệt và lịch sử, rồi hoàn thành
      * bước duyệt của Camunda. Camunda chạy tiếp ngay: đổi trạng thái tài khoản, ghi outbox, dừng ở bước chờ gửi mail.
      * Bước nào lỗi (kể cả trong service task) thì tất cả cùng bị hủy: phiếu vẫn Chờ duyệt, tài khoản giữ trạng thái
-     * cũ. Ghi phiếu trước khi hoàn thành task để service task đọc được người duyệt.
+     * cũ. Ghi phiếu trước khi hoàn thành task để service task đọc được người duyệt. Phiếu lô đi theo approveBatch.
      */
     @Transactional
     @Audited(action = "APPROVE", objectType = "TICKET")
-    public void approve(Long ticketId) {
+    public TicketReviewResult approve(Long ticketId) {
         CurrentEmployee reviewer = currentEmployeeService.get();
         TicketReviewRow ticket = lockReviewable(ticketId, reviewer);
         String taskId = requireReviewTask(ticket);
+        auditNote.setObjectId(ticket.getCode());
+        if (ticket.isBatch()) {
+            return approveBatch(ticket, taskId, reviewer);
+        }
         ticketMapper.updateReview(ticketId, TicketStatus.APPROVED.name(), reviewer.id(), null);
         ticketMapper.insertHistory(ticketId, TicketAction.APPROVED.name(), TicketStatus.PENDING_APPROVAL.name(),
                 TicketStatus.APPROVED.name(), reviewer.id(), null);
         ticketWorkflow.completeReview(taskId, TicketStatus.APPROVED.name());
-        auditNote.setObjectId(ticket.getCode());
         auditNote.setDescription(describe(ticket));
+        return new TicketReviewResult(TicketStatus.APPROVED.name(), null);
+    }
+
+    /**
+     * Phiếu lô (spec import mục 8.1, 8.2): ghi người duyệt (bước tạo cả lô cần biết), rồi hoàn thành bước duyệt;
+     * Camunda kiểm lại các dòng và tạo cả lô ngay trong transaction này. Lô có dòng hỏng thì bước đó đã đánh dấu các
+     * dòng hỏng và đưa quy trình về bước sửa: phiếu sang Bị từ chối với người làm là Hệ thống, ghi outbox để người tạo
+     * nhận mail kèm danh sách dòng hỏng (nhánh lỗi của BPMN không qua bước ghi mail). Vì chỉ biết kết quả sau bước tạo
+     * cả lô, trạng thái và lịch sử của phiếu lô ghi sau completeReview, khác phiếu lẻ.
+     */
+    private TicketReviewResult approveBatch(TicketReviewRow ticket, String taskId, CurrentEmployee reviewer) {
+        ticketMapper.markReviewer(ticket.getId(), reviewer.id());
+        ticketWorkflow.completeReview(taskId, TicketStatus.APPROVED.name());
+        String description = describe(ticket);
+        if (ticketWorkflow.findReviseTaskId(ticket.getProcessInstanceId()) == null) {
+            ticketMapper.updateReview(ticket.getId(), TicketStatus.APPROVED.name(), reviewer.id(), null);
+            ticketMapper.insertHistory(ticket.getId(), TicketAction.APPROVED.name(),
+                    TicketStatus.PENDING_APPROVAL.name(), TicketStatus.APPROVED.name(), reviewer.id(), null);
+            auditNote.setDescription(description);
+            return new TicketReviewResult(TicketStatus.APPROVED.name(), null);
+        }
+        TicketWorkflow.BatchReturn batchReturn = ticketWorkflow.findBatchReturn(ticket.getProcessInstanceId());
+        // Hệ thống trả về chứ không phải kiểm soát viên từ chối: người xử lý của phiếu và người làm của lịch sử
+        // để rỗng.
+        ticketMapper.updateReview(ticket.getId(), TicketStatus.REJECTED.name(), null, batchReturn.note());
+        ticketMapper.insertHistory(ticket.getId(), TicketAction.REJECTED.name(), TicketStatus.PENDING_APPROVAL.name(),
+                TicketStatus.REJECTED.name(), null, batchReturn.note());
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("ticketId", ticket.getId());
+        payload.put("ticketCode", ticket.getCode());
+        outboxWriter.write(OutboxEvents.TICKET, String.valueOf(ticket.getId()), OutboxEvents.TICKET_REJECTED, payload);
+        auditNote.setDescription(description + " · lô có " + batchReturn.rowCount() + " dòng hỏng, trả về người tạo");
+        return new TicketReviewResult(TicketStatus.REJECTED.name(),
+                "Lô có " + batchReturn.rowCount() + " dòng hỏng, phiếu đã trả về người tạo");
     }
 
     /**
@@ -130,7 +172,11 @@ public class TicketReviewService {
         return taskId;
     }
 
+    /** Phiếu lẻ: "Phong tỏa · TK ... · Hoạt động → Phong tỏa"; phiếu lô: "Mở tài khoản theo lô · 186 khách · file". */
     private String describe(TicketReviewRow ticket) {
+        if (ticket.isBatch()) {
+            return TicketDescriptions.batch(ticket.getBatchRowCount(), ticket.getBatchFileName());
+        }
         return TicketDescriptions.accountChange(TicketType.valueOf(ticket.getType()), ticket.getAccountNumber(),
                 AccountStatus.valueOf(ticket.getFromStatus()), AccountStatus.valueOf(ticket.getToStatus()));
     }

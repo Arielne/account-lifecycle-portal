@@ -93,6 +93,13 @@ public class SecurityConfig {
                 .requestMatchers("/api/dashboard/pending-review").hasRole("CHECKER")
                 .requestMatchers("/api/dashboard/my-tickets").hasRole("MAKER")
                 .requestMatchers("/api/dashboard/**").hasAnyRole("MAKER", "CHECKER")
+                // Import theo lô (CN-18, spec import mục 5): tải lên, gửi, gửi lại, file mẫu, file lỗi chỉ MAKER;
+                // xem lô, dòng, file gốc cho cả hai. "Người tải lên", "lô đã gửi" kiểm trong Service. Admin không vào.
+                .requestMatchers(HttpMethod.POST, "/api/imports", "/api/imports/*/submit", "/api/imports/*/resubmit")
+                .hasRole("MAKER")
+                .requestMatchers(HttpMethod.GET, "/api/imports/template", "/api/imports/*/error-file")
+                .hasRole("MAKER")
+                .requestMatchers("/api/imports/**").hasAnyRole("MAKER", "CHECKER")
                 .requestMatchers("/api/**").hasAnyRole("MAKER", "CHECKER", "ADMIN")
                 .anyRequest().authenticated();
     }

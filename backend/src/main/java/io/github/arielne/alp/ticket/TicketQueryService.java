@@ -4,6 +4,7 @@ import io.github.arielne.alp.auth.CurrentEmployee;
 import io.github.arielne.alp.auth.CurrentEmployeeService;
 import io.github.arielne.alp.common.BusinessException;
 import io.github.arielne.alp.common.PersonalDataMasker;
+import io.github.arielne.alp.common.TextNormalizer;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -72,6 +73,9 @@ public class TicketQueryService {
         }
         filter.setAccountId(query.accountId());
         filter.setCustomerId(query.customerId());
+        if (query.requestingUnit() != null && !query.requestingUnit().isBlank()) {
+            filter.setRequestingUnit(TextNormalizer.normalize(query.requestingUnit()));
+        }
         int page = 1;
         if (query.page() != null && query.page() > 1) {
             page = query.page();
@@ -109,23 +113,27 @@ public class TicketQueryService {
                 row.getReviewedByName(), row.getReason(), row.getRejectReason(), row.getSubmitCount(),
                 row.getCreatedAt(), row.getLastSubmittedAt(), attachmentsOf(id), historyOf(id),
                 review.allowed(), review.allowed(), review.blockedReason(),
-                revision.canEdit(), revision.canCancel(), revision.onBehalf());
+                revision.canEdit(), revision.canCancel(), revision.onBehalf(),
+                row.getImportBatchId(), revision.canResubmitBatch());
     }
 
     /**
      * Cờ nút Sửa và gửi lại, Hủy phiếu (spec phiếu mục 10.5), cùng luật với TicketRevisionService (TicketPermissions):
      * chỉ Giao dịch viên. Hủy thay (onBehalf) là khi người xem không phải người tạo nhưng được hủy (D12).
+     * Phiếu lô không có màn sửa: người tạo bỏ dòng rồi gửi lại ngay ở trang chi tiết (canResubmitBatch, spec import
+     * I6).
      */
     private RevisionFlags revisionFlagsFor(TicketDetailRow row) {
         if (!currentEmployeeService.currentUserHasRole("MAKER")) {
-            return new RevisionFlags(false, false, false);
+            return new RevisionFlags(false, false, false, false);
         }
         CurrentEmployee viewer = currentEmployeeService.get();
-        boolean canEdit = TicketPermissions.canEdit(row.getStatus(), row.getCreatorKeycloakId(), viewer);
+        boolean editable = TicketPermissions.canEdit(row.getStatus(), row.getCreatorKeycloakId(), viewer);
+        boolean batch = row.getImportBatchId() != null;
         boolean canCancel = TicketPermissions.canCancel(row.getStatus(), row.getCreatorKeycloakId(),
                 row.getCreatorStatus(), row.getBranchId(), viewer);
         boolean onBehalf = canCancel && !TicketPermissions.isCreator(row.getCreatorKeycloakId(), viewer);
-        return new RevisionFlags(canEdit, canCancel, onBehalf);
+        return new RevisionFlags(editable && !batch, canCancel, onBehalf, editable && batch);
     }
 
     /**
@@ -186,7 +194,7 @@ public class TicketQueryService {
     private record ReviewFlags(boolean allowed, String blockedReason) {
     }
 
-    /** Được sửa, được hủy, và hủy đó có phải hủy thay người tạo đã bị khóa không. */
-    private record RevisionFlags(boolean canEdit, boolean canCancel, boolean onBehalf) {
+    /** Được sửa, được hủy, hủy đó có phải hủy thay người tạo đã bị khóa không, được bỏ dòng và gửi lại phiếu lô. */
+    private record RevisionFlags(boolean canEdit, boolean canCancel, boolean onBehalf, boolean canResubmitBatch) {
     }
 }

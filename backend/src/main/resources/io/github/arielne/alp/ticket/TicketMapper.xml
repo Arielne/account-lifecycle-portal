@@ -16,9 +16,9 @@
     <!-- created_at, updated_at, last_submitted_at không ghi: database đặt mặc định now(), cùng một giá trị. -->
     <insert id="insertTicket" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         INSERT INTO app.ticket (code, type, status, account_id, branch_id, created_by, from_status, to_status, reason,
-                                submit_count, process_instance_id, new_customer)
+                                submit_count, process_instance_id, new_customer, import_batch_id)
         VALUES (#{code}, #{type}, #{status}, #{accountId}, #{branchId}, #{createdBy}, #{fromStatus}, #{toStatus},
-                #{reason}, #{submitCount}, #{processInstanceId}, #{newCustomer})
+                #{reason}, #{submitCount}, #{processInstanceId}, #{newCustomer}, #{importBatchId})
     </insert>
 
     <insert id="insertAttachment">
@@ -71,11 +71,22 @@
         </where>
     </select>
 
+    <!-- QT-13, I9: cùng điều kiện với phần kiểm tra của lô import (dòng hợp lệ của phiếu lô Chờ duyệt, Bị từ chối);
+         dùng index một phần idx_import_batch_row_cccd_valid của V19. -->
+    <select id="findOpenBatchTicketCode" resultType="string">
+        SELECT tk.code
+        FROM app.import_batch_row r
+        JOIN app.ticket tk ON tk.import_batch_id = r.import_batch_id
+        WHERE r.cccd = #{cccd} AND r.result = 'VALID' AND tk.status IN ('PENDING_APPROVAL', 'REJECTED')
+        ORDER BY tk.id
+        LIMIT 1
+    </select>
+
     <!-- LEFT JOIN account, customer, account_type: phiếu lô không gắn tài khoản (account_id rỗng). -->
     <select id="findDetail" resultType="TicketDetailRow">
         SELECT tk.id, tk.code, tk.type, tk.status, tk.account_id, a.account_number, a.customer_id,
                c.full_name AS customer_name, c.cccd AS customer_cccd, t.name AS account_type_name,
-               tk.from_status, tk.to_status, tk.new_customer, creator.full_name AS created_by_name,
+               tk.from_status, tk.to_status, tk.new_customer, tk.import_batch_id, creator.full_name AS created_by_name,
                creator.keycloak_id::text AS creator_keycloak_id, creator.status AS creator_status, tk.branch_id,
                b.name AS branch_name,
                reviewer.full_name AS reviewed_by_name, tk.reason, tk.reject_reason,
@@ -114,17 +125,28 @@
 
     <!-- Cột dùng chung cho lockForReview và findForWorkflow. keycloak_id kiểu uuid, đổi sang chữ để so trong Java.
          account_status: trạng thái hiện tại của tài khoản, để kiểm lại khi gửi lại phiếu (mục 7.3);
-         creator_status: người tạo đã bị khóa chưa, cho trường hợp hủy thay (D12). -->
+         creator_status: người tạo đã bị khóa chưa, cho trường hợp hủy thay (D12).
+         Phiếu lô: tên file và số khách của lô để ghi mô tả audit "Mở tài khoản theo lô · 186 khách · file.xlsx". -->
     <sql id="reviewSelect">
         SELECT tk.id, tk.code, tk.type, tk.status, tk.account_id, a.account_number, a.customer_id,
                a.status AS account_status, tk.branch_id, b.name AS branch_name, tk.created_by,
                creator.keycloak_id::text AS creator_keycloak_id, creator.full_name AS creator_name,
                creator.status AS creator_status, tk.reviewed_by, tk.process_instance_id, tk.from_status, tk.to_status,
-               tk.new_customer
+               tk.new_customer, tk.import_batch_id, ib.file_name AS batch_file_name,
+               <include refid="batchRowCount"/>
         FROM app.ticket tk
         JOIN app.employee creator ON creator.id = tk.created_by
         JOIN app.branch b ON b.id = tk.branch_id
         LEFT JOIN app.account a ON a.id = tk.account_id
+        LEFT JOIN app.import_batch ib ON ib.id = tk.import_batch_id
+    </sql>
+
+    <!-- Số khách của phiếu lô: dòng hợp lệ (chưa duyệt) và dòng đã tạo tài khoản; phiếu lẻ là NULL. -->
+    <sql id="batchRowCount">
+        CASE WHEN tk.import_batch_id IS NULL THEN NULL
+             ELSE (SELECT count(*) FROM app.import_batch_row r
+                   WHERE r.import_batch_id = tk.import_batch_id AND r.result IN ('VALID', 'CREATED'))
+        END AS batch_row_count
     </sql>
 
     <!-- FOR UPDATE OF tk: chỉ khóa dòng phiếu, không khóa dòng của các bảng JOIN. Hai kiểm soát viên bấm Duyệt cùng
@@ -151,6 +173,10 @@
         SET status = #{status}, reviewed_by = #{reviewedBy}, reviewed_at = now(), reject_reason = #{rejectReason},
             updated_at = now()
         WHERE id = #{id}
+    </update>
+
+    <update id="markReviewer">
+        UPDATE app.ticket SET reviewed_by = #{reviewedBy}, reviewed_at = now(), updated_at = now() WHERE id = #{id}
     </update>
 
     <!-- Gửi lại phiếu Bị từ chối (CN-12, mục 7.3): về Chờ duyệt, thêm 1 lần gửi, thời gian chờ đếm lại từ bây giờ;
@@ -192,7 +218,8 @@
     </select>
 
     <!-- Bảng dùng chung cho Tất cả phiếu (findPage, count, countByStatus). LEFT JOIN account, customer, reviewer:
-         phiếu lô không gắn tài khoản; phiếu chưa duyệt chưa có người duyệt. -->
+         phiếu lô không gắn tài khoản; phiếu chưa duyệt chưa có người duyệt. LEFT JOIN import_batch: tên file, đơn vị
+         đề nghị của phiếu lô. -->
     <sql id="listFrom">
         FROM app.ticket tk
         JOIN app.employee creator ON creator.id = tk.created_by
@@ -200,19 +227,34 @@
         LEFT JOIN app.employee reviewer ON reviewer.id = tk.reviewed_by
         LEFT JOIN app.account a ON a.id = tk.account_id
         LEFT JOIN app.customer c ON c.id = a.customer_id
+        LEFT JOIN app.import_batch ib ON ib.id = tk.import_batch_id
     </sql>
 
     <!-- Mọi bộ lọc trừ trạng thái: số đếm theo trạng thái (D8) đếm theo các bộ lọc này.
          Khoảng ngày so với created_at bằng 2 mốc đã tính theo giờ Việt Nam ở Java: từ 0 giờ ngày đầu, tới trước
-         0 giờ ngày sau ngày cuối. starts_with: mã phiếu bắt đầu bằng chuỗi đã gõ. -->
+         0 giờ ngày sau ngày cuối. starts_with: mã phiếu bắt đầu bằng chuỗi đã gõ.
+         Tài khoản, khách hàng mở theo lô gắn với phiếu lô qua import_batch_row (spec import mục 10.4). Đơn vị đề nghị:
+         chứa chuỗi đã gõ, không phân biệt hoa thường (I8). -->
     <sql id="listOtherFilters">
         <if test="codePrefix != null">AND starts_with(tk.code, #{codePrefix})</if>
         <if test="type != null">AND tk.type = #{type}</if>
         <if test="branchId != null">AND tk.branch_id = #{branchId}</if>
         <if test="createdFrom != null">AND tk.created_at &gt;= #{createdFrom}</if>
         <if test="createdBefore != null">AND tk.created_at &lt; #{createdBefore}</if>
-        <if test="accountId != null">AND tk.account_id = #{accountId}</if>
-        <if test="customerId != null">AND a.customer_id = #{customerId}</if>
+        <if test="accountId != null">
+            AND (tk.account_id = #{accountId}
+                 OR EXISTS (SELECT 1 FROM app.import_batch_row r
+                            WHERE r.import_batch_id = tk.import_batch_id AND r.account_id = #{accountId}))
+        </if>
+        <if test="customerId != null">
+            AND (a.customer_id = #{customerId}
+                 OR EXISTS (SELECT 1 FROM app.import_batch_row r
+                            JOIN app.account ra ON ra.id = r.account_id
+                            WHERE r.import_batch_id = tk.import_batch_id AND ra.customer_id = #{customerId}))
+        </if>
+        <if test="requestingUnit != null">
+            AND strpos(lower(ib.requesting_unit), lower(#{requestingUnit})) &gt; 0
+        </if>
     </sql>
 
     <sql id="listStatusFilter">
@@ -225,7 +267,8 @@
     <select id="findPage" resultType="TicketListItem">
         SELECT tk.id, tk.code, tk.type, tk.status, tk.from_status, tk.reject_reason, tk.new_customer, a.account_number,
                c.full_name AS customer_name, b.name AS branch_name, creator.full_name AS created_by_name,
-               reviewer.full_name AS reviewed_by_name, tk.created_at, tk.updated_at
+               reviewer.full_name AS reviewed_by_name, tk.created_at, tk.updated_at, tk.import_batch_id,
+               ib.file_name AS batch_file_name, ib.requesting_unit, <include refid="batchRowCount"/>
         <include refid="listFrom"/>
         <where>
             <include refid="listOtherFilters"/>
@@ -260,10 +303,12 @@
         SELECT tk.id, tk.code, tk.type, tk.from_status, tk.submit_count, tk.new_customer, tk.last_submitted_at,
                app.ticket_waiting_minutes(tk.last_submitted_at) AS waiting_minutes,
                app.ticket_is_overdue(tk.last_submitted_at) AS overdue,
-               a.account_number, c.full_name AS customer_name
+               a.account_number, c.full_name AS customer_name, tk.import_batch_id, ib.file_name AS batch_file_name,
+               ib.requesting_unit, <include refid="batchRowCount"/>
         FROM app.ticket tk
         LEFT JOIN app.account a ON a.id = tk.account_id
         LEFT JOIN app.customer c ON c.id = a.customer_id
+        LEFT JOIN app.import_batch ib ON ib.id = tk.import_batch_id
         WHERE tk.status = 'PENDING_APPROVAL' AND tk.branch_id = #{branchId} AND tk.created_by &lt;&gt; #{viewerId}
             <if test="codePrefix != null">AND starts_with(tk.code, #{codePrefix})</if>
             <if test="type != null">AND tk.type = #{type}</if>

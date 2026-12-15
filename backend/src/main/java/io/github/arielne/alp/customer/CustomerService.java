@@ -86,6 +86,16 @@ public class CustomerService {
     }
 
     /**
+     * Tạo hồ sơ cho mọi dòng hợp lệ của lô import khi phiếu lô được duyệt (spec import mục 8.1); chỉ account gọi, trong
+     * transaction duyệt. branchId: chi nhánh của phiếu lô. Trả số hồ sơ đã tạo. Số CCCD đã có hồ sơ thì câu INSERT
+     * lỗi trùng khóa và cả lần duyệt bị hủy (importbatch đã kiểm lại ngay trước đó, nên chỉ xảy ra khi có phiếu lẻ
+     * vừa lưu xong đúng lúc).
+     */
+    public int createFromImportBatch(Long importBatchId, Long branchId) {
+        return customerMapper.insertFromImportBatch(importBatchId, branchId);
+    }
+
+    /**
      * Ghi đè hồ sơ chưa từng mở được tài khoản bằng dữ liệu của phiếu mới (D6): giữ id, nên các tài khoản Đã đóng
      * cũ vẫn gắn đúng hồ sơ. Chỉ account gọi; ticket đã kiểm hồ sơ đúng là chưa từng mở được tài khoản.
      */

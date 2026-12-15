@@ -21,7 +21,7 @@ import {
   type TicketDetail,
 } from './ticketApi.ts'
 import TicketDetailBody from './TicketDetailBody.tsx'
-import { formatWaitingTime, resubmitLabel } from './ticketFormat.ts'
+import { batchSummary, formatWaitingTime, resubmitLabel } from './ticketFormat.ts'
 import { FROM_PENDING_REVIEW_STATE } from './ticketRoutes.ts'
 
 const TYPE_OPTIONS = [...SINGLE_TICKET_TYPES, 'MO_TK_THEO_LO' as const].map((type) => ({
@@ -61,6 +61,7 @@ function PendingReviewPage() {
   })
   const items = listQuery.data ?? []
   const activeId = pickActiveId(items, selectedId, requestedId)
+  const activeItem = items.find((item) => item.id === activeId)
   const detailQuery = useQuery({
     queryKey: [TICKET_QUERY_KEY, activeId],
     queryFn: () => fetchTicket(activeId as number),
@@ -129,6 +130,7 @@ function PendingReviewPage() {
           <Col md={15}>
             <DetailColumn
               ticket={detailQuery.data}
+              batchRowCount={activeItem?.batchRowCount ?? null}
               busy={listQuery.isFetching || detailQuery.isFetching}
               onReviewed={(decision) => void afterReview(decision)}
               onConflict={() => void listQuery.refetch()}
@@ -182,9 +184,21 @@ function PendingList({ items, loading, activeId, onOpen }: PendingListProps) {
                 {resubmit && <Tag color="orange">{resubmit}</Tag>}
                 {item.newCustomer && <Tag color="blue">Khách hàng mới</Tag>}
               </Flex>
-              <Typography.Text type="secondary">
-                {item.customerName ?? '—'} · {item.accountNumber ?? '—'}
-              </Typography.Text>
+              {item.importBatchId === null ? (
+                <Typography.Text type="secondary">
+                  {item.customerName ?? '—'} · {item.accountNumber ?? '—'}
+                </Typography.Text>
+              ) : (
+                // Phiếu lô: số khách, tên file và đơn vị đề nghị thay cho họ tên, số tài khoản (spec import 10.4).
+                <>
+                  <Typography.Text type="secondary">
+                    {batchSummary(item.batchRowCount, item.batchFileName)}
+                  </Typography.Text>
+                  {item.requestingUnit && (
+                    <Typography.Text type="secondary">Đơn vị đề nghị: {item.requestingUnit}</Typography.Text>
+                  )}
+                </>
+              )}
             </Flex>
           </List.Item>
         )
@@ -196,13 +210,15 @@ function PendingList({ items, loading, activeId, onOpen }: PendingListProps) {
 interface DetailColumnProps {
   /** undefined khi đang tải chi tiết phiếu. */
   ticket: TicketDetail | undefined
+  /** Số khách của phiếu lô, lấy từ dòng đang chọn ở danh sách; null với phiếu lẻ. */
+  batchRowCount: number | null
   busy: boolean
   onReviewed: (decision: ReviewDecision) => void
   onConflict: () => void
 }
 
 /** Cột phải: chi tiết phiếu đang chọn và nút Từ chối, Duyệt; phiếu lô chỉ có nút mở trang đầy đủ (CN-14). */
-function DetailColumn({ ticket, busy, onReviewed, onConflict }: DetailColumnProps) {
+function DetailColumn({ ticket, batchRowCount, busy, onReviewed, onConflict }: DetailColumnProps) {
   const navigate = useNavigate()
   if (!ticket) {
     return (
@@ -214,7 +230,9 @@ function DetailColumn({ ticket, busy, onReviewed, onConflict }: DetailColumnProp
   if (ticket.type === 'MO_TK_THEO_LO') {
     return (
       <Card title={ticket.code}>
-        <Button type="primary" onClick={() => navigate(`/phieu/${ticket.id}`)}>Mở trang đầy đủ</Button>
+        <Button type="primary" onClick={() => navigate(`/phieu/${ticket.id}`)}>
+          Mở trang đầy đủ ({batchRowCount ?? 0} dòng)
+        </Button>
       </Card>
     )
   }

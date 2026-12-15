@@ -2,17 +2,13 @@
 // nút xóa. Hai nút tải file qua httpClient như mọi API khác, không phải link thẳng tới API: hết phiên thì hiện hộp
 // thoại "Phiên đăng nhập đã hết hạn", giấy tờ không có thì báo lỗi ngay trong app; trang đang mở không bị thay bằng
 // chữ JSON của backend.
-// Blob: nội dung file nằm trong bộ nhớ của trình duyệt. URL.createObjectURL tạo một đường dẫn tạm (blob:...) trỏ tới
-// Blob đó, để hiện trong tab mới hoặc lưu thành file.
 import { useState } from 'react'
 import { App, Button, Card, List, Typography } from 'antd'
 import { DownloadOutlined, EyeOutlined, FileOutlined } from '@ant-design/icons'
 import { showApiError } from '../../api/apiError.ts'
+import { saveFile, temporaryUrl } from '../../components/fileSave.ts'
 import { fetchAttachment, type TicketDetail } from './ticketApi.ts'
 import { formatFileSize } from './ticketFormat.ts'
-
-// Đường dẫn tạm giữ file trong bộ nhớ; xóa sau 1 phút, khi trình duyệt chắc chắn đã đọc xong file.
-const TEMPORARY_URL_LIFETIME_MS = 60_000
 
 type Attachment = TicketDetail['attachments'][number]
 
@@ -101,23 +97,6 @@ function TicketAttachments({ ticketId, attachments }: TicketAttachmentsProps) {
       />
     </Card>
   )
-}
-
-/** Đường dẫn tạm (blob:...) tới file trong bộ nhớ; tự xóa sau 1 phút để không giữ file mãi. */
-function temporaryUrl(file: Blob): string {
-  const url = URL.createObjectURL(file)
-  window.setTimeout(() => URL.revokeObjectURL(url), TEMPORARY_URL_LIFETIME_MS)
-  return url
-}
-
-/** Lưu file về máy: tạo một link tạm có thuộc tính download (tên file khi lưu), bấm vào link rồi gỡ đi. */
-function saveFile(file: Blob, fileName: string) {
-  const link = document.createElement('a')
-  link.href = temporaryUrl(file)
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
 }
 
 export default TicketAttachments

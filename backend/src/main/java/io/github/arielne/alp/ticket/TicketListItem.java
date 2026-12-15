@@ -27,4 +27,9 @@ public class TicketListItem {
     private String reviewedByName;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
+    /** Phiếu lô: lô import, tên file, đơn vị đề nghị, số khách; phiếu lẻ là null (spec import mục 10.4). */
+    private Long importBatchId;
+    private String batchFileName;
+    private String requestingUnit;
+    private Integer batchRowCount;
 }

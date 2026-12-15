@@ -73,6 +73,18 @@
                 #{email}, #{address}, #{branchId})
     </insert>
 
+    <!-- Dòng của lô đã chuẩn hóa họ tên, nơi cấp, địa chỉ (TextNormalizer) và email chữ thường lúc kiểm tra file, như
+         toRecord của CustomerService, nên chép thẳng. full_name_search là cột sinh sẵn nên tìm không dấu vẫn ra. -->
+    <insert id="insertFromImportBatch">
+        INSERT INTO app.customer (cccd, full_name, date_of_birth, gender, id_issue_date, id_issue_place, phone,
+                                  email, address, branch_id)
+        SELECT r.cccd, r.full_name, r.date_of_birth, r.gender, r.id_issue_date, r.id_issue_place, r.phone, r.email,
+               r.address, #{branchId}
+        FROM app.import_batch_row r
+        WHERE r.import_batch_id = #{importBatchId} AND r.result = 'VALID'
+        ORDER BY r.row_number
+    </insert>
+
     <update id="updateProfile">
         UPDATE app.customer
         SET cccd = #{cccd}, full_name = #{fullName}, date_of_birth = #{dateOfBirth}, gender = #{gender},

@@ -20,6 +20,9 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Apache POI 5.5.1 khai báo commons-codec 1.20.0, Spring Boot 3.5.16 chọn 1.18.0: ghim bản POI cần
+             (spec import IT1). Đổi bản cho cả app nên chạy lại toàn bộ test khi đổi số này. -->
+        <commons-codec.version>1.20.0</commons-codec.version>
     </properties>
 
     <!-- BOM (bill of materials): chọn sẵn phiên bản khớp nhau cho cả bộ thư viện, nên các dependency bên dưới
@@ -145,6 +148,13 @@
                     <artifactId>netty-nio-client</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <!-- Apache POI: đọc file Excel import theo lô, tạo file mẫu, file lỗi (CN-18) và xuất báo cáo Excel (CN-19).
+             Giữ 5.5.x: bản 6 đổi cách đọc ô công thức và bỏ một số hàm cũ (spec import IT1). -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>5.5.1</version>
         </dependency>
 
         <!-- JUnit 5, Mockito, MockMvc cho test. -->

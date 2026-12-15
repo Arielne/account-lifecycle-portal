@@ -8,6 +8,7 @@ import TicketStatusTag from '../../components/TicketStatusTag.tsx'
 import { ticketTypeLabel } from '../../components/ticketType.ts'
 import { formatDate, formatDateTime } from '../catalog/format.ts'
 import type { TicketListItem } from './ticketApi.ts'
+import { batchSummary } from './ticketFormat.ts'
 
 /** all: Tất cả phiếu; account: Lịch sử phiếu của tài khoản; customer: tab Phiếu yêu cầu của khách hàng. */
 export type TicketTableVariant = 'all' | 'account' | 'customer'
@@ -85,7 +86,9 @@ const CREATOR_COLUMN = { title: 'Người tạo', dataIndex: 'createdByName' }
 const REVIEWER_COLUMN = {
   title: 'Người duyệt',
   key: 'reviewer',
-  render: (_value: unknown, ticket: TicketListItem) => ticket.reviewedByName ?? '—',
+  // Phiếu Bị từ chối mà không có người duyệt là phiếu lô bị Hệ thống trả về (spec import mục 8.2).
+  render: (_value: unknown, ticket: TicketListItem) =>
+    ticket.reviewedByName ?? (ticket.status === 'REJECTED' ? 'Hệ thống' : '—'),
 }
 
 function columnsFor(variant: TicketTableVariant): TableColumnsType<TicketListItem> {
@@ -112,20 +115,38 @@ function columnsFor(variant: TicketTableVariant): TableColumnsType<TicketListIte
     {
       title: 'Đối tượng',
       key: 'subject',
-      render: (_value: unknown, ticket: TicketListItem) => (
-        <Flex vertical>
-          <span>{ticket.customerName ?? '—'}</span>
-          <Typography.Text type="secondary">
-            <CodeText>{ticket.accountNumber ?? ''}</CodeText>
-          </Typography.Text>
-        </Flex>
-      ),
+      render: (_value: unknown, ticket: TicketListItem) => <TicketSubject ticket={ticket} />,
     },
     STATUS_COLUMN,
     CREATOR_COLUMN,
     REVIEWER_COLUMN,
     { title: 'Cập nhật', key: 'updatedAt', render: (_value: unknown, ticket: TicketListItem) => formatDateTime(ticket.updatedAt) },
   ]
+}
+
+/**
+ * Đối tượng của phiếu: họ tên khách, dưới là số tài khoản. Phiếu lô: "186 khách · danh-sach.xlsx", dưới là đơn vị đề
+ * nghị (spec import mục 10.4).
+ */
+function TicketSubject({ ticket }: { ticket: TicketListItem }) {
+  if (ticket.importBatchId !== null) {
+    return (
+      <Flex vertical>
+        <span>{batchSummary(ticket.batchRowCount, ticket.batchFileName)}</span>
+        {ticket.requestingUnit && (
+          <Typography.Text type="secondary">Đơn vị đề nghị: {ticket.requestingUnit}</Typography.Text>
+        )}
+      </Flex>
+    )
+  }
+  return (
+    <Flex vertical>
+      <span>{ticket.customerName ?? '—'}</span>
+      <Typography.Text type="secondary">
+        <CodeText>{ticket.accountNumber ?? ''}</CodeText>
+      </Typography.Text>
+    </Flex>
+  )
 }
 
 export default TicketTable

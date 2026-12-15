@@ -3,11 +3,19 @@
 import type { Dayjs } from 'dayjs'
 import type { UploadFile } from 'antd'
 import type { TicketType } from '../../components/ticketType.ts'
-import type { TicketCreateData } from './ticketApi.ts'
+import type { CustomerCheckResult, TicketCreateData } from './ticketApi.ts'
 
 /** Câu báo khi số CCCD thuộc hồ sơ chưa từng mở được tài khoản (D6): hiện ở bước 2 và nhắc lại ở bước Xác nhận. */
 export const REUSABLE_PROFILE_NOTE =
   'Số CCCD này có hồ sơ cũ chưa từng mở được tài khoản. Gửi phiếu sẽ thay hồ sơ đó bằng thông tin bạn nhập.'
+
+/**
+ * Số CCCD của khách mới không dùng được: đã có hồ sơ, hồ sơ đang chờ duyệt (D5), hoặc đang nằm trong phiếu lô chưa xử
+ * lý xong (spec import I9). Khi đó màn Tạo phiếu và màn sửa phiếu khóa nút Tiếp tục.
+ */
+export function isBlockingCccdState(check: CustomerCheckResult | null): boolean {
+  return check?.state === 'EXISTS' || check?.state === 'PENDING' || check?.state === 'IN_BATCH'
+}
 
 /** Khách hàng mới hay khách đã có hồ sơ, ở bước 2 của phiếu Mở tài khoản. */
 export type CustomerMode = 'NEW' | 'EXISTING'

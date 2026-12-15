@@ -100,8 +100,11 @@ function RevisionActions({ ticket, onChanged }: RevisionActionsProps) {
   )
 }
 
-/** Hậu quả của việc hủy theo loại phiếu (spec phiếu mục 10.5). */
+/** Hậu quả của việc hủy theo loại phiếu (spec phiếu mục 10.5, spec import mục 10.3). */
 function cancelConsequence(ticket: TicketDetail): string {
+  if (ticket.type === 'MO_TK_THEO_LO') {
+    return 'Lô này chưa tạo tài khoản nào, hủy xong không có gì phải dọn.'
+  }
   if (ticket.type === 'MO_TAI_KHOAN') {
     return 'Tài khoản đang Chờ mở sẽ chuyển sang Đã đóng.'
   }

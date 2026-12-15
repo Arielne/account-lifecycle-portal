@@ -1,4 +1,5 @@
-// Thân chi tiết phiếu (CN-15, spec phiếu mục 10.5): Steps, nội dung yêu cầu, giấy tờ đính kèm, lịch sử xử lý.
+// Thân chi tiết phiếu (CN-15, spec phiếu mục 10.5): Steps, nội dung yêu cầu, giấy tờ đính kèm, lịch sử xử lý. Phiếu
+// lô thay nội dung yêu cầu và giấy tờ bằng Nội dung lô, Danh sách khách trong lô (spec import mục 10.3).
 // Dùng ở trang 2.4 và cột phải của màn Chờ duyệt. CCCD đã che từ backend (QT-06); giấy tờ chỉ xem và tải qua
 // backend, không có nút xóa (QT-10).
 import { Link } from 'react-router'
@@ -9,9 +10,10 @@ import CodeText from '../../components/CodeText.tsx'
 import type { TicketStatus } from '../../components/ticketStatus.ts'
 import { ticketTypeLabel } from '../../components/ticketType.ts'
 import { formatDateTime } from '../catalog/format.ts'
+import BatchTicketSection from '../importbatch/BatchTicketSection.tsx'
 import TicketAttachments from './TicketAttachments.tsx'
 import type { TicketDetail } from './ticketApi.ts'
-import { HISTORY_ACTION_TEXTS, historyNoteText } from './ticketFormat.ts'
+import { historyActionText, historyNoteText } from './ticketFormat.ts'
 
 interface TicketDetailBodyProps {
   ticket: TicketDetail
@@ -25,8 +27,14 @@ function TicketDetailBody({ ticket, compact = false }: TicketDetailBodyProps) {
       <Card>
         <TicketSteps ticket={ticket} compact={compact} />
       </Card>
-      <RequestContent ticket={ticket} />
-      <TicketAttachments ticketId={ticket.id} attachments={ticket.attachments} />
+      {ticket.importBatchId === null ? (
+        <>
+          <RequestContent ticket={ticket} />
+          <TicketAttachments ticketId={ticket.id} attachments={ticket.attachments} />
+        </>
+      ) : (
+        <BatchTicketSection ticket={ticket} />
+      )}
       <History ticket={ticket} />
     </Flex>
   )
@@ -129,7 +137,7 @@ function History({ ticket }: { ticket: TicketDetail }) {
       <Flex vertical>
         <Typography.Text type="secondary">{formatDateTime(entry.createdAt)}</Typography.Text>
         <Typography.Text>
-          {entry.actorName ?? 'Hệ thống'} {HISTORY_ACTION_TEXTS[entry.action]}
+          {entry.actorName ?? 'Hệ thống'} {historyActionText(entry.action, entry.actorName)}
         </Typography.Text>
         {entry.note && <Typography.Text type="secondary">{historyNoteText(entry.action, entry.note)}</Typography.Text>}
       </Flex>

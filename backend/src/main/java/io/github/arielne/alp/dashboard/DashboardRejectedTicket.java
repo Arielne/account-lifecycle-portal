@@ -19,6 +19,9 @@ public class DashboardRejectedTicket {
     private boolean newCustomer;
     private String accountNumber;
     private String customerName;
+    /** Phiếu lô: tên file và số khách còn trong phiếu; phiếu lẻ là null (spec import mục 10.4). */
+    private String batchFileName;
+    private Integer batchRowCount;
     private OffsetDateTime lastSubmittedAt;
     private String rejectReason;
     private String reviewedByName;

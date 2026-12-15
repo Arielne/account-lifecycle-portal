@@ -4,6 +4,7 @@ import io.github.arielne.alp.common.OutboxEvents;
 import io.github.arielne.alp.common.OutboxWriter;
 import io.github.arielne.alp.ticket.TicketMapper;
 import io.github.arielne.alp.ticket.TicketReviewRow;
+import io.github.arielne.alp.ticket.TicketType;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,10 @@ public class QueueResultMailDelegate implements JavaDelegate {
         String eventType = OutboxEvents.TICKET_REJECTED;
         if ("APPROVED".equals(decision)) {
             eventType = OutboxEvents.TICKET_APPROVED;
+            // Phiếu lô: cả lô 1 sự kiện riêng loại (IT7), vì mail gửi cho từng khách mới chứ không cho 1 tài khoản.
+            if (TicketType.MO_TK_THEO_LO.name().equals(ticket.getType())) {
+                eventType = OutboxEvents.TICKET_BATCH_APPROVED;
+            }
         }
         // Payload chỉ có id và mã phiếu; phần gửi mail tự đọc phiếu khi cần, không đưa dữ liệu khách vào Kafka.
         Map<String, Object> payload = new HashMap<>();

@@ -1,6 +1,7 @@
 // Test 26 của spec phiếu: màn Tạo phiếu. Tham số URL mở thẳng bước 2 đã điền sẵn; tài khoản không hợp lệ thì báo
 // dưới ô và khóa Tiếp tục; ô CCCD che khi rời ô (QT-05); customer-check EXISTS khóa Tiếp tục, REUSABLE hiện Alert mà
-// vẫn đi tiếp; chưa tick xác nhận thì không gửi. vi.mock thay các hàm gọi API bằng hàm giả.
+// vẫn đi tiếp; chưa tick xác nhận thì không gửi. Test 22 của spec import: CCCD đang trong phiếu lô (IN_BATCH) khóa
+// Tiếp tục. vi.mock thay các hàm gọi API bằng hàm giả.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -113,6 +114,21 @@ describe('CreateTicketPage', () => {
     expect(cccdInput).toHaveValue('0991****0002')
     expect(await screen.findByText('Số CCCD đã có hồ sơ khách hàng. Hãy chọn Khách hàng đã có')).toBeInTheDocument()
     expect(checkCustomer).toHaveBeenCalledWith('099190000002')
+    await waitFor(() => expect(nextButton()).toBeDisabled())
+  })
+
+  it('I9: CCCD nằm trong phiếu lô chờ duyệt thì báo mã phiếu lô, khóa Tiếp tục (spec import test 22)', async () => {
+    // Chuẩn bị
+    vi.mocked(checkCustomer).mockResolvedValue({ state: 'IN_BATCH', customerId: null, ticketCode: 'PYC-2026-0420' })
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const cccdInput = await screen.findByPlaceholderText('Nhập đủ 12 số CCCD')
+
+    // Chạy
+    fireEvent.change(cccdInput, { target: { value: '099190000002' } })
+    fireEvent.blur(cccdInput)
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('CCCD đang nằm trong phiếu lô PYC-2026-0420 chờ duyệt')).toBeInTheDocument()
     await waitFor(() => expect(nextButton()).toBeDisabled())
   })
 

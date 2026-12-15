@@ -147,14 +147,15 @@ class TicketControllerTest {
     }
 
     @Test
-    @DisplayName("Kiểm soát viên duyệt thì 204; từ chối thì 204 và Service nhận đúng lý do")
+    @DisplayName("Kiểm soát viên duyệt thì 200 kèm kết quả; từ chối thì 204 và Service nhận đúng lý do")
     void checkerApprovesAndRejects() throws Exception {
         // Chuẩn bị, chạy
+        when(ticketReviewService.approve(7L)).thenReturn(new TicketReviewResult("APPROVED", null));
         ResultActions approved = mockMvc.perform(post("/api/tickets/7/approve").with(csrf()).with(as("CHECKER")));
         ResultActions rejected = mockMvc.perform(rejectRequest().with(as("CHECKER")));
 
         // Kiểm tra kết quả
-        approved.andExpect(status().isNoContent());
+        approved.andExpect(status().isOk()).andExpect(jsonPath("$.status").value("APPROVED"));
         rejected.andExpect(status().isNoContent());
         verify(ticketReviewService).approve(7L);
         verify(ticketReviewService).reject(7L, "Đơn chưa có chữ ký");

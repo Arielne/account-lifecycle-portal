@@ -57,6 +57,8 @@ const PENDING_TICKET: TicketDetail = {
   canEdit: false,
   canCancel: false,
   cancelForLockedCreator: false,
+  importBatchId: null,
+  canResubmitBatch: false,
 }
 
 function renderTicket(ticket: TicketDetail, roles: AppRole[] = ['MAKER']) {
@@ -229,7 +231,7 @@ describe('TicketDetailPage', () => {
 
   it('Kiểm soát viên bấm Duyệt: hộp xác nhận nêu thay đổi và nhắc đối chiếu giấy tờ; xác nhận thì gọi API duyệt', async () => {
     // Chuẩn bị
-    vi.mocked(approveTicket).mockResolvedValue()
+    vi.mocked(approveTicket).mockResolvedValue({ status: 'APPROVED', message: null })
     renderTicket({ ...PENDING_TICKET, canApprove: true, canReject: true }, ['CHECKER'])
 
     // Chạy

@@ -14,7 +14,8 @@ import org.springframework.stereotype.Component;
  * và hoàn thành bước "Kiểm soát viên duyệt", bước "Giao dịch viên sửa", báo đã gửi xong mail, và xóa quy trình khi
  * hủy phiếu.
  * Camunda dùng chung transaction với app, nên quy trình chỉ được lưu khi phiếu được lưu; lỗi thì cả hai cùng bị hủy.
- * Biến quy trình chỉ có mã và loại phiếu, không có dữ liệu khách hàng.
+ * Biến quy trình chỉ có mã và loại phiếu, không có dữ liệu khách hàng. Phiếu lô bị trả về có thêm ghi chú chỉ gồm số
+ * dòng và lý do ("Dòng 12: CCCD đã có hồ sơ khách hàng"), không có họ tên hay CCCD.
  */
 @Component
 @RequiredArgsConstructor
@@ -32,6 +33,18 @@ public class TicketWorkflow {
     public static final String REVISE_TASK = "revise";
     /** Tên message của bước "Chờ gửi mail xong" (mailSent) trong file bpmn (T8). */
     public static final String MAIL_SENT_MESSAGE = "mailSent";
+    /**
+     * Mã lỗi BPMN mà bước tạo cả lô ném khi lô có dòng hỏng; boundary event batchRowsInvalid bắt mã này và đưa quy
+     * trình về bước sửa (spec import mục 8.2).
+     */
+    public static final String BATCH_ROWS_INVALID_ERROR = "BATCH_ROWS_INVALID";
+    /**
+     * Danh sách dòng hỏng mà bước tạo cả lô ghi lại khi trả phiếu lô về người tạo (spec import mục 8.1 bước 2.3):
+     * số dòng và lý do, tối đa 1.000 ký tự (Camunda lưu biến chuỗi ở cột 4.000 ký tự).
+     */
+    public static final String BATCH_RETURN_NOTE_VARIABLE = "batchReturnNote";
+    /** Số dòng hỏng đi kèm ghi chú ở trên. */
+    public static final String BATCH_RETURN_ROWS_VARIABLE = "batchReturnRows";
 
     private final RuntimeService runtimeService;
     private final TaskService taskService;
@@ -68,6 +81,20 @@ public class TicketWorkflow {
                 .correlate();
     }
 
+    /**
+     * Phiếu lô vừa bị trả về vì có dòng hỏng (quy trình đang ở bước sửa sau completeReview): ghi chú và số dòng hỏng
+     * mà bước tạo cả lô đã ghi. Đọc ngay trong transaction duyệt, trước khi người tạo gửi lại.
+     */
+    public BatchReturn findBatchReturn(String processInstanceId) {
+        String note = (String) runtimeService.getVariable(processInstanceId, BATCH_RETURN_NOTE_VARIABLE);
+        Integer rows = (Integer) runtimeService.getVariable(processInstanceId, BATCH_RETURN_ROWS_VARIABLE);
+        int rowCount = 0;
+        if (rows != null) {
+            rowCount = rows;
+        }
+        return new BatchReturn(note, rowCount);
+    }
+
     /** Người tạo sửa xong và gửi lại: hoàn thành bước sửa, quy trình quay về bước duyệt (spec phiếu mục 4.2). */
     public void completeRevise(String taskId) {
         taskService.complete(taskId);
@@ -101,5 +128,9 @@ public class TicketWorkflow {
         Map<String, Object> variables = new HashMap<>();
         variables.put(DECISION_VARIABLE, decision);
         taskService.complete(taskId, variables);
+    }
+
+    /** Ghi chú (danh sách dòng hỏng) và số dòng hỏng của lần trả phiếu lô về người tạo. */
+    public record BatchReturn(String note, int rowCount) {
     }
 }

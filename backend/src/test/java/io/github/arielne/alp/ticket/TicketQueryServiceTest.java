@@ -156,7 +156,7 @@ class TicketQueryServiceTest {
         pending.setCount(3);
         when(ticketMapper.countByStatus(any())).thenReturn(List.of(pending));
         TicketListQuery query = new TicketListQuery(List.of(TicketStatus.REJECTED), " pyc-2026", null, null,
-                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 7), null, null, 2);
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 7), null, null, null, 2);
 
         // Chạy
         TicketListPage page = service.findPage(query);

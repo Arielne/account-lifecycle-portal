@@ -20,6 +20,9 @@ public class DashboardReviewTicket {
     private boolean newCustomer;
     private String accountNumber;
     private String customerName;
+    /** Phiếu lô: tên file và số khách còn trong phiếu; phiếu lẻ là null (spec import mục 10.4). */
+    private String batchFileName;
+    private Integer batchRowCount;
     private String createdByName;
     private OffsetDateTime lastSubmittedAt;
     private int waitingMinutes;

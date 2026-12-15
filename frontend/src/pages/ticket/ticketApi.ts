@@ -52,13 +52,16 @@ export interface TicketEligibility {
   message: string | null
 }
 
-/** NEW: chưa có hồ sơ; EXISTS: đã có; REUSABLE: hồ sơ chưa từng mở được tài khoản (D6); PENDING: đang chờ duyệt (D5). */
-export type CustomerCccdState = 'NEW' | 'EXISTS' | 'REUSABLE' | 'PENDING'
+/**
+ * NEW: chưa có hồ sơ; EXISTS: đã có; REUSABLE: hồ sơ chưa từng mở được tài khoản (D6); PENDING: đang chờ duyệt (D5);
+ * IN_BATCH: chưa có hồ sơ nhưng số CCCD đang nằm trong phiếu lô chưa xử lý xong (spec import I9).
+ */
+export type CustomerCccdState = 'NEW' | 'EXISTS' | 'REUSABLE' | 'PENDING' | 'IN_BATCH'
 
 export interface CustomerCheckResult {
   state: CustomerCccdState
   customerId: number | null
-  /** Mã phiếu đang giữ hồ sơ khi state là PENDING. */
+  /** Mã phiếu đang giữ hồ sơ khi state là PENDING; mã phiếu lô đang giữ số CCCD khi state là IN_BATCH. */
   ticketCode: string | null
 }
 
@@ -117,6 +120,10 @@ export interface TicketDetail {
   /** Người xem được Hủy phiếu (người tạo, hoặc hủy thay người tạo đã bị khóa, D12). */
   canCancel: boolean
   cancelForLockedCreator: boolean
+  /** Lô import của phiếu lô; null với phiếu lẻ. */
+  importBatchId: number | null
+  /** Người xem được bỏ dòng rồi gửi lại phiếu lô (người tạo, phiếu Bị từ chối; spec import mục 8.4). */
+  canResubmitBatch: boolean
 }
 
 /** Dữ liệu điền sẵn cho màn sửa phiếu (CN-12); newCustomer là hồ sơ đầy đủ, chỉ có với phiếu tạo khách mới (D2). */
@@ -162,6 +169,11 @@ export interface TicketListItem {
   reviewedByName: string | null
   createdAt: string
   updatedAt: string
+  /** Phiếu lô: lô import, tên file, đơn vị đề nghị, số khách còn trong phiếu; null với phiếu lẻ. */
+  importBatchId: number | null
+  batchFileName: string | null
+  requestingUnit: string | null
+  batchRowCount: number | null
 }
 
 export interface TicketListPage {
@@ -181,6 +193,8 @@ export interface TicketListFilters {
   createdTo?: string
   accountId?: number
   customerId?: number
+  /** Đơn vị đề nghị của phiếu lô, chứa chuỗi, không phân biệt hoa thường (spec import I8). */
+  requestingUnit?: string
 }
 
 /** Một dòng của màn Chờ duyệt (CN-14); waitingMinutes, overdue do backend tính từ lần gửi gần nhất. */
@@ -197,6 +211,11 @@ export interface PendingTicket {
   /** null với phiếu lô. */
   accountNumber: string | null
   customerName: string | null
+  /** Phiếu lô: lô import, tên file, đơn vị đề nghị, số khách còn trong phiếu; null với phiếu lẻ. */
+  importBatchId: number | null
+  batchFileName: string | null
+  requestingUnit: string | null
+  batchRowCount: number | null
 }
 
 /** Số phiếu đang chờ người xem duyệt (badge menu, D9) và số phiếu quá 24 giờ. */
@@ -254,6 +273,7 @@ export async function fetchTickets(filters: TicketListFilters, page: number): Pr
     createdTo: filters.createdTo,
     accountId: filters.accountId,
     customerId: filters.customerId,
+    requestingUnit: filters.requestingUnit,
     page,
   }
   const response = await httpClient.get<TicketListPage>('/api/tickets', { params })
@@ -292,8 +312,18 @@ export async function fetchPendingReviewSummary(): Promise<PendingReviewSummary>
   return response.data
 }
 
-export async function approveTicket(id: number): Promise<void> {
-  await httpClient.post(`/api/tickets/${id}/approve`)
+/**
+ * Kết quả bấm Duyệt: phiếu lẻ luôn APPROVED, message null; phiếu lô có thể REJECTED khi lô có dòng hỏng và phiếu đã
+ * được trả về người tạo, message là câu báo cho kiểm soát viên (spec import mục 8.2).
+ */
+export interface TicketReviewResult {
+  status: 'APPROVED' | 'REJECTED'
+  message: string | null
+}
+
+export async function approveTicket(id: number): Promise<TicketReviewResult> {
+  const response = await httpClient.post<TicketReviewResult>(`/api/tickets/${id}/approve`)
+  return response.data
 }
 
 export async function rejectTicket(id: number, reason: string): Promise<void> {
@@ -318,8 +348,11 @@ export async function fetchAttachment(ticketId: number, attachmentId: number): P
   }
 }
 
-/** Thân lỗi đang là Blob thì đọc chữ trong đó, đổi thành JSON rồi gán lại; không phải JSON thì để nguyên. */
-async function readJsonErrorBody(error: unknown) {
+/**
+ * Thân lỗi đang là Blob thì đọc chữ trong đó, đổi thành JSON rồi gán lại; không phải JSON thì để nguyên. Màn Import
+ * dùng lại khi tải file mẫu, file lỗi, file gốc.
+ */
+export async function readJsonErrorBody(error: unknown) {
   if (!axios.isAxiosError(error) || !(error.response?.data instanceof Blob)) {
     return
   }

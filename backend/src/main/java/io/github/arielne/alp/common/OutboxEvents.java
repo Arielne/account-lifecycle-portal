@@ -13,7 +13,12 @@ public final class OutboxEvents {
 
     /** Phiếu vừa được duyệt: gửi mail cho khách và người tạo, gửi xong thì phiếu sang Hoàn tất. */
     public static final String TICKET_APPROVED = "TICKET_APPROVED";
-    /** Phiếu vừa bị từ chối: gửi mail kèm lý do cho người tạo. */
+    /**
+     * Phiếu lô vừa được duyệt: gửi mail cho từng khách mới và 1 mail tổng kết cho người tạo, gửi xong thì phiếu sang
+     * Hoàn tất (spec import mục 9).
+     */
+    public static final String TICKET_BATCH_APPROVED = "TICKET_BATCH_APPROVED";
+    /** Phiếu vừa bị từ chối (hoặc phiếu lô bị hệ thống trả về): gửi mail kèm lý do cho người tạo. */
     public static final String TICKET_REJECTED = "TICKET_REJECTED";
     /** Nhân viên Chờ cấp quyền vừa được gán role đầu tiên: gửi mail "Tài khoản đã được kích hoạt" (CN-05). */
     public static final String EMPLOYEE_ACTIVATED = "EMPLOYEE_ACTIVATED";

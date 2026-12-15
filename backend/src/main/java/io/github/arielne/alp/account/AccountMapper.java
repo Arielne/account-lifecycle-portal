@@ -33,6 +33,17 @@ public interface AccountMapper {
                      @Param("activating") boolean activating, @Param("closing") boolean closing,
                      @Param("today") LocalDate today);
 
+    /**
+     * Phiếu lô được duyệt: mỗi dòng hợp lệ của lô 1 tài khoản Hoạt động, mở và có giao dịch gần nhất là ngày today,
+     * gắn với hồ sơ vừa tạo theo CCCD và loại tài khoản theo mã (đọc chéo import_batch_row); trả số tài khoản đã tạo.
+     */
+    int insertImportBatchAccounts(@Param("importBatchId") Long importBatchId, @Param("branchId") Long branchId,
+                                  @Param("today") LocalDate today);
+
+    /** Dòng lịch sử "(chưa có) → Hoạt động" cho mọi tài khoản vừa tạo từ lô, gắn phiếu lô và người duyệt. */
+    int insertImportBatchHistory(@Param("importBatchId") Long importBatchId, @Param("ticketId") Long ticketId,
+                                 @Param("changedBy") Long changedBy);
+
     /** Ghi 1 dòng lịch sử trạng thái (V14). fromStatus rỗng: tài khoản vừa được tạo; changedBy rỗng: Hệ thống. */
     int insertStatusHistory(@Param("accountId") Long accountId, @Param("fromStatus") String fromStatus,
                             @Param("toStatus") String toStatus, @Param("ticketId") Long ticketId,

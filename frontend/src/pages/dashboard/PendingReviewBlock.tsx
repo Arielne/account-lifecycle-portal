@@ -14,7 +14,7 @@ import {
   type PendingReviewData,
   type ReviewTicket,
 } from './dashboardApi.ts'
-import { ticketTarget } from './dashboardFormat.ts'
+import { shortTicketTarget, ticketTarget } from './dashboardFormat.ts'
 import { WaitingTimeTag } from './DashboardTicketParts.tsx'
 
 const PENDING_REVIEW_ROUTE = '/phieu/cho-duyet'
@@ -139,11 +139,12 @@ function OverdueTicketRow({ ticket }: { ticket: ReviewTicket }) {
 
 /** Dòng gọn của phiếu chưa quá 24 giờ. */
 function OtherTicketRow({ ticket }: { ticket: ReviewTicket }) {
+  const target = shortTicketTarget(ticket)
   return (
     <Flex wrap justify="space-between" align="center" gap={8}>
       <Typography.Text>
         <CodeText>{ticket.code}</CodeText> {ticketTypeLabel(ticket.type, ticket.fromStatus)}
-        {ticket.customerName === null ? '' : ` · ${ticket.customerName}`}
+        {target === null ? '' : ` · ${target}`}
       </Typography.Text>
       <WaitingTimeTag minutes={ticket.waitingMinutes} overdue={false} />
     </Flex>

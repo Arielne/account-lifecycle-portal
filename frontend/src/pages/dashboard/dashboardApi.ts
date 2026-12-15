@@ -4,7 +4,10 @@ import type { AccountStatus } from '../../components/accountStatus.ts'
 import type { TicketStatus } from '../../components/ticketStatus.ts'
 import type { TicketType } from '../../components/ticketType.ts'
 
-/** Phần chung của mọi dòng phiếu trên Tổng quan. accountNumber, customerName rỗng với phiếu lô. */
+/**
+ * Phần chung của mọi dòng phiếu trên Tổng quan. accountNumber, customerName rỗng với phiếu lô; batchFileName,
+ * batchRowCount (tên file, số khách còn trong phiếu) chỉ có với phiếu lô.
+ */
 export interface DashboardTicket {
   id: number
   code: string
@@ -13,6 +16,8 @@ export interface DashboardTicket {
   newCustomer: boolean
   accountNumber: string | null
   customerName: string | null
+  batchFileName: string | null
+  batchRowCount: number | null
 }
 
 /** Phiếu chờ người xem duyệt (khối 2). */

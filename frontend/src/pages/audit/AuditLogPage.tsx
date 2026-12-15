@@ -127,8 +127,11 @@ function FilterBar({ filters, employees, onChange, onClear }: FilterBarProps) {
         />
       </Form.Item>
       <Form.Item label="Hành động">
+        {/* Danh sách ngắn nên không dựng ảo: mọi lựa chọn luôn có trong trang, kể cả các lựa chọn ở cuối. */}
         <Select
+          aria-label="Hành động"
           allowClear
+          virtual={false}
           placeholder="Tất cả"
           style={{ width: 150 }}
           options={ACTION_FILTER_OPTIONS}

@@ -1,4 +1,5 @@
 // Chữ hiển thị riêng của các màn phiếu: dung lượng file, thời gian chờ duyệt, tên bước trong lịch sử xử lý.
+import { formatNumber } from '../catalog/format.ts'
 import type { TicketAction } from './ticketApi.ts'
 
 const MINUTES_PER_HOUR = 60
@@ -29,6 +30,11 @@ export function resubmitLabel(submitCount: number): string | null {
   return resubmitTimes >= 1 ? `Gửi lại lần ${resubmitTimes}` : null
 }
 
+/** Phiếu lô: "186 khách · danh-sach.xlsx", hiện thay cho họ tên và số tài khoản (spec import mục 10.4). */
+export function batchSummary(rowCount: number | null, fileName: string | null): string {
+  return `${formatNumber(rowCount ?? 0)} khách · ${fileName ?? ''}`
+}
+
 /** 420000 → "410 KB"; từ 1 MB trở lên → "1,2 MB" (dấu phẩy thập phân kiểu Việt Nam). */
 export function formatFileSize(sizeBytes: number): string {
   const kilobytes = sizeBytes / 1024
@@ -55,4 +61,12 @@ export const HISTORY_ACTION_TEXTS: Record<TicketAction, string> = {
   APPROVED: 'duyệt phiếu',
   CANCELLED: 'hủy phiếu',
   COMPLETED: 'gửi mail kết quả, phiếu hoàn tất',
+}
+
+/**
+ * Việc đã làm ở một bước. Bước từ chối không có người làm là phiếu lô bị Hệ thống trả về vì có dòng không còn
+ * hợp lệ lúc duyệt (spec import mục 8.2), nên ghi "trả về phiếu".
+ */
+export function historyActionText(action: TicketAction, actorName: string | null): string {
+  return action === 'REJECTED' && actorName === null ? 'trả về phiếu' : HISTORY_ACTION_TEXTS[action]
 }

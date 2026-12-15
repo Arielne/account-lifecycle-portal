@@ -16,6 +16,7 @@ import io.github.arielne.alp.auth.CurrentEmployee;
 import io.github.arielne.alp.auth.CurrentEmployeeService;
 import io.github.arielne.alp.common.AuditNote;
 import io.github.arielne.alp.common.BusinessException;
+import io.github.arielne.alp.common.OutboxWriter;
 import io.github.arielne.alp.ticket.workflow.TicketWorkflow;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,6 +40,7 @@ class TicketReviewServiceTest {
     private TicketWorkflow ticketWorkflow;
     private CurrentEmployeeService currentEmployeeService;
     private AuditNote auditNote;
+    private OutboxWriter outboxWriter;
     private TicketReviewService service;
 
     @BeforeEach
@@ -47,7 +49,9 @@ class TicketReviewServiceTest {
         ticketWorkflow = mock(TicketWorkflow.class);
         currentEmployeeService = mock(CurrentEmployeeService.class);
         auditNote = new AuditNote();
-        service = new TicketReviewService(ticketMapper, ticketWorkflow, currentEmployeeService, auditNote);
+        outboxWriter = mock(OutboxWriter.class);
+        service = new TicketReviewService(ticketMapper, ticketWorkflow, currentEmployeeService, auditNote,
+                outboxWriter);
         when(currentEmployeeService.get()).thenReturn(KHOA);
         when(ticketWorkflow.findReviewTaskId("process-7")).thenReturn("task-7");
     }

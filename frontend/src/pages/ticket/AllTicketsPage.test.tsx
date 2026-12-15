@@ -1,5 +1,6 @@
 // Test 30 của spec phiếu: Tất cả phiếu đọc bộ lọc từ URL (giá trị lạ thì bỏ qua), Segmented trạng thái có số phiếu
-// (D8), đổi bộ lọc thì về trang 1. vi.mock thay các hàm gọi API bằng hàm giả.
+// (D8), đổi bộ lọc thì về trang 1. Spec import I8: ô Đơn vị đề nghị chỉ có khi lọc phiếu lô. vi.mock thay các hàm gọi
+// API bằng hàm giả.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -34,6 +35,10 @@ const REJECTED_TICKET: TicketListItem = {
   reviewedByName: 'Trần Minh Khoa',
   createdAt: '2026-11-05T02:12:00Z',
   updatedAt: '2026-11-06T03:00:00Z',
+  importBatchId: null,
+  batchFileName: null,
+  requestingUnit: null,
+  batchRowCount: null,
 }
 
 function renderAt(path: string) {
@@ -80,6 +85,35 @@ describe('AllTicketsPage', () => {
 
     // Kiểm tra kết quả
     await waitFor(() => expect(fetchTickets).toHaveBeenCalledWith({ statuses: [] }, 1))
+  })
+
+  it('I8: lọc phiếu lô theo Đơn vị đề nghị đọc từ URL; gõ đơn vị khác rồi Enter thì lọc lại từ trang 1', async () => {
+    // Chuẩn bị
+    renderAt('/phieu?loai=MO_TK_THEO_LO&don-vi=C%C3%B4ng%20ty%20ABC&trang=2')
+    await waitFor(() => expect(fetchTickets).toHaveBeenCalledWith(
+      { statuses: [], type: 'MO_TK_THEO_LO', requestingUnit: 'Công ty ABC' }, 2,
+    ))
+    const unitInput = screen.getByPlaceholderText('Tên đơn vị')
+    expect(unitInput).toHaveValue('Công ty ABC')
+
+    // Chạy
+    fireEvent.change(unitInput, { target: { value: '  Trường XYZ ' } })
+    fireEvent.keyDown(unitInput, { key: 'Enter', code: 'Enter', keyCode: 13 })
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(fetchTickets).toHaveBeenLastCalledWith(
+      { statuses: [], type: 'MO_TK_THEO_LO', requestingUnit: 'Trường XYZ' }, 1,
+    ))
+  })
+
+  it('I8: loại phiếu khác phiếu lô thì không có ô Đơn vị đề nghị và bỏ qua don-vi trên URL', async () => {
+    // Chuẩn bị, chạy
+    renderAt('/phieu?loai=PHONG_TOA&don-vi=ABC')
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(fetchTickets).toHaveBeenCalled())
+    expect(vi.mocked(fetchTickets).mock.calls[0][0]).toMatchObject({ type: 'PHONG_TOA', requestingUnit: undefined })
+    expect(screen.queryByPlaceholderText('Tên đơn vị')).not.toBeInTheDocument()
   })
 
   it('Chọn trạng thái ở Segmented thì lọc theo trạng thái đó và về trang 1', async () => {

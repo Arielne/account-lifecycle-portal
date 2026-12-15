@@ -24,4 +24,6 @@ public class TicketRecord {
     private int submitCount;
     private String processInstanceId;
     private boolean newCustomer;
+    /** Lô import của phiếu lô (MO_TK_THEO_LO); phiếu lẻ là null. */
+    private Long importBatchId;
 }

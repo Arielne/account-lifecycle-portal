@@ -29,9 +29,10 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * Test quy trình ticket-approval bằng camunda-bpm-assert (spec phiếu mục 13, test 23, 24, 25): đi đúng các bước của
- * nhánh duyệt, nhánh từ chối và nhánh lỗi của phiếu lô. Các service task thay bằng mock (@MockitoBean), nên test chỉ
- * kiểm đường đi của file bpmn, không đụng bảng của app. Camunda chạy thật trên Postgres của Testcontainers.
+ * Test quy trình ticket-approval bằng camunda-bpm-assert (spec phiếu mục 13, test 23, 24, 25; spec import mục 14):
+ * đi đúng các bước của nhánh duyệt, nhánh từ chối; nhánh duyệt và nhánh lỗi của phiếu lô. Các service task thay bằng
+ * mock (@MockitoBean), nên test chỉ kiểm đường đi của file bpmn, không đụng bảng của app. Camunda chạy thật trên
+ * Postgres của Testcontainers.
  */
 @SpringBootTest
 @Import({PostgresTestcontainersConfiguration.class, RedisTestcontainersConfiguration.class})
@@ -51,7 +52,7 @@ class TicketApprovalProcessIT {
     @MockitoBean
     private QueueResultMailDelegate queueResultMailDelegate;
 
-    // Bean của module import (chưa làm): file bpmn gọi theo tên nên ở đây tạo mock đúng tên đó.
+    // Bean tạo cả lô của importbatch: file bpmn gọi theo tên nên ở đây thay bằng mock đúng tên đó.
     @MockitoBean(name = "batchAccountCreator")
     private JavaDelegate batchAccountCreator;
 
@@ -103,6 +104,22 @@ class TicketApprovalProcessIT {
         // Kiểm tra kết quả
         assertThat(process).isWaitingAt("review");
         verify(queueResultMailDelegate, times(1)).execute(any());
+    }
+
+    @Test
+    @DisplayName("Phiếu lô được duyệt: review → tạo cả lô → ghi outbox → chờ mailSent, không đi nhánh phiếu lẻ")
+    void approvedBatchTicketCreatesAccountsThenWaitsForMail() throws Exception {
+        // Chuẩn bị
+        ProcessInstance process = start(nextCode(), "MO_TK_THEO_LO");
+
+        // Chạy
+        complete(task(process), withVariables("decision", "APPROVED"));
+
+        // Kiểm tra kết quả
+        assertThat(process).hasPassed("createBatchAccounts", "queueApprovedMail").hasNotPassed("applyAccountChange")
+                .isWaitingAt("mailSent");
+        verify(batchAccountCreator).execute(any());
+        verify(applyAccountChangeDelegate, never()).execute(any());
     }
 
     @Test

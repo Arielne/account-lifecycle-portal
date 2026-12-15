@@ -42,6 +42,10 @@ const CUSTOMER_TICKET: TicketListItem = {
   reviewedByName: null,
   createdAt: '2026-11-05T02:12:00Z',
   updatedAt: '2026-11-05T02:12:00Z',
+  importBatchId: null,
+  batchFileName: null,
+  requestingUnit: null,
+  batchRowCount: null,
 }
 
 const CUSTOMER: CustomerDetail = {

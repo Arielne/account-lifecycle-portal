@@ -18,6 +18,16 @@ final class TicketDescriptions {
         return type.labelFor(from) + " · TK " + accountNumber + " · " + from.getLabel() + " → " + to.getLabel();
     }
 
+    /** Phiếu lô (spec import mục 13): "Mở tài khoản theo lô · 186 khách · danh-sach.xlsx". */
+    static String batch(int rowCount, String fileName) {
+        return TicketType.MO_TK_THEO_LO.labelFor(null) + " · " + rowCount + " khách · " + fileName;
+    }
+
+    /** Lý do của phiếu lô do hệ thống ghi (I7): "Mở tài khoản theo lô: 186 khách từ file danh-sach.xlsx". */
+    static String batchReason(int rowCount, String fileName) {
+        return TicketType.MO_TK_THEO_LO.labelFor(null) + ": " + rowCount + " khách từ file " + fileName;
+    }
+
     /** Thêm " · Lý do: ..." vào cuối mô tả, lý do dài thì cắt và thêm dấu "…". */
     static String withReason(String description, String reason) {
         String shortReason = reason;

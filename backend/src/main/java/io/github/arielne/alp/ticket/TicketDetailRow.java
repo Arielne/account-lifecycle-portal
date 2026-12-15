@@ -25,6 +25,8 @@ public class TicketDetailRow {
     private String fromStatus;
     private String toStatus;
     private boolean newCustomer;
+    /** Lô import của phiếu lô; phiếu lẻ là null. */
+    private Long importBatchId;
     private String createdByName;
     /** Chỉ dùng nội bộ để tính cờ nút cho người đang xem, không trả về trình duyệt. */
     private String creatorKeycloakId;

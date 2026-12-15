@@ -33,4 +33,13 @@ public class TicketReviewRow {
     private String fromStatus;
     private String toStatus;
     private boolean newCustomer;
+    /** Phiếu lô: lô import, tên file và số khách (dòng hợp lệ, đã tạo); phiếu lẻ là null. */
+    private Long importBatchId;
+    private String batchFileName;
+    private Integer batchRowCount;
+
+    /** Phiếu Mở tài khoản theo lô (không gắn tài khoản nào). */
+    public boolean isBatch() {
+        return importBatchId != null;
+    }
 }

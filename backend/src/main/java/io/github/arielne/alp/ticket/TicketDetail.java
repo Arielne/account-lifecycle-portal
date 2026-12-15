@@ -19,7 +19,8 @@ public record TicketDetail(Long id, String code, String type, String status, Lon
                            int submitCount, OffsetDateTime createdAt, OffsetDateTime lastSubmittedAt,
                            List<Attachment> attachments, List<HistoryEntry> history,
                            boolean canApprove, boolean canReject, String blockedReason,
-                           boolean canEdit, boolean canCancel, boolean cancelForLockedCreator) {
+                           boolean canEdit, boolean canCancel, boolean cancelForLockedCreator,
+                           Long importBatchId, boolean canResubmitBatch) {
 
     /** Giấy tờ: id để gọi API tải, tên gốc, loại và dung lượng để hiện. */
     public record Attachment(Long id, String originalName, String contentType, long sizeBytes) {

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router'
 import { Alert, Button, Card, Flex, Typography, theme } from 'antd'
 import { ticketTypeLabel } from '../../components/ticketType.ts'
 import { formatDateTime } from '../catalog/format.ts'
+import { batchSummary } from '../ticket/ticketFormat.ts'
 import type { MyTicketsData, RejectedTicket } from './dashboardApi.ts'
 import { TicketCodeLink } from './DashboardTicketParts.tsx'
 
@@ -48,7 +49,12 @@ function RejectedTicketItem({ ticket }: { ticket: RejectedTicket }) {
       <Alert
         type="error"
         title={`“${ticket.rejectReason ?? ''}”`}
-        description={`${ticket.reviewedByName ?? 'Kiểm soát viên'} từ chối lúc ${reviewedAt}`}
+        description={
+          // Không có người duyệt: phiếu lô bị Hệ thống trả về vì có dòng không còn hợp lệ lúc duyệt.
+          ticket.reviewedByName === null
+            ? `Hệ thống trả về lúc ${reviewedAt}`
+            : `${ticket.reviewedByName} từ chối lúc ${reviewedAt}`
+        }
       />
       <div>
         {ticket.type === 'MO_TK_THEO_LO' ? (
@@ -64,8 +70,11 @@ function RejectedTicketItem({ ticket }: { ticket: RejectedTicket }) {
   )
 }
 
-/** " · <họ tên> (khách hàng mới)" hoặc " · <họ tên> (TK <số>)"; phiếu lô không có khách nên để trống. */
+/** " · <họ tên> (khách hàng mới)" hoặc " · <họ tên> (TK <số>)"; phiếu lô là " · 186 khách · danh-sach.xlsx". */
 function customerText(ticket: RejectedTicket): string {
+  if (ticket.batchFileName !== null) {
+    return ` · ${batchSummary(ticket.batchRowCount, ticket.batchFileName)}`
+  }
   if (ticket.customerName === null) {
     return ''
   }

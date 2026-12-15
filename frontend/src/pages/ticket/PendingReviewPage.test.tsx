@@ -43,6 +43,10 @@ function pending(id: number, submitCount: number, overdue: boolean): PendingTick
     overdue,
     accountNumber: `102000005${id}`,
     customerName: 'Đỗ Thị Bình',
+    importBatchId: null,
+    batchFileName: null,
+    requestingUnit: null,
+    batchRowCount: null,
   }
 }
 
@@ -77,6 +81,8 @@ function detail(id: number): TicketDetail {
     canEdit: false,
     canCancel: false,
     cancelForLockedCreator: false,
+    importBatchId: null,
+    canResubmitBatch: false,
   }
 }
 
@@ -173,7 +179,7 @@ describe('PendingReviewPage', () => {
       .mockResolvedValue([pending(2, 1, false)])
     let finishApproval: () => void = () => {}
     vi.mocked(approveTicket).mockImplementation(() => new Promise((resolve) => {
-      finishApproval = () => resolve()
+      finishApproval = () => resolve({ status: 'APPROVED', message: null })
     }))
     renderAt('/phieu/cho-duyet')
     await screen.findByText('PYC-2026-0001 · Phong tỏa')

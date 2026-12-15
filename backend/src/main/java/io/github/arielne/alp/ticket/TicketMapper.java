@@ -34,6 +34,12 @@ public interface TicketMapper {
     /** Hồ sơ khách theo CCCD hoặc theo id (truyền một trong hai), kèm trạng thái D5, D6; không có thì null. */
     CustomerStateRow findCustomerState(@Param("cccd") String cccd, @Param("customerId") Long customerId);
 
+    /**
+     * Mã phiếu lô chưa xử lý xong (Chờ duyệt, Bị từ chối) đang giữ số CCCD này ở một dòng hợp lệ (QT-13, I9); không
+     * có thì null. Đọc chéo bảng import_batch_row.
+     */
+    String findOpenBatchTicketCode(String cccd);
+
     /** Một phiếu kèm thông tin để hiện ở chi tiết; không có thì null. */
     TicketDetailRow findDetail(Long id);
 
@@ -61,6 +67,12 @@ public interface TicketMapper {
     /** Ghi kết quả duyệt hoặc từ chối: trạng thái mới, người và lúc xử lý, lý do từ chối (rỗng khi duyệt). */
     int updateReview(@Param("id") Long id, @Param("status") String status, @Param("reviewedBy") Long reviewedBy,
                      @Param("rejectReason") String rejectReason);
+
+    /**
+     * Phiếu lô: ghi người và lúc duyệt mà chưa đổi trạng thái, vì bước tạo cả lô của Camunda cần biết người duyệt
+     * và trạng thái chỉ biết sau khi bước đó chạy xong (spec import mục 8.1 bước 1).
+     */
+    int markReviewer(@Param("id") Long id, @Param("reviewedBy") Long reviewedBy);
 
     /** Gửi lại phiếu Bị từ chối với lý do mới (mục 7.3). */
     int resubmitTicket(@Param("id") Long id, @Param("reason") String reason);
