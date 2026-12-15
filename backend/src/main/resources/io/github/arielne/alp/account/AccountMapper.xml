@@ -43,6 +43,31 @@
         WHERE id = #{accountId}
     </update>
 
+    <!-- Phiếu lô (spec import mục 8.1, IT5). Hồ sơ vừa tạo cho đúng các dòng này, nên JOIN theo CCCD ra 1 khách mới
+         cho mỗi dòng. Lấy số tài khoản ở câu ngoài, sau khi đã xếp theo số dòng, để số tài khoản tăng theo thứ tự
+         dòng trong file. -->
+    <insert id="insertImportBatchAccounts">
+        INSERT INTO app.account (account_number, customer_id, account_type_id, branch_id, status, opened_at,
+                                 last_transaction_at)
+        SELECT nextval('app.account_number_seq')::text, s.customer_id, s.account_type_id, #{branchId}, 'ACTIVE',
+               #{today}, #{today}
+        FROM (SELECT c.id AS customer_id, t.id AS account_type_id
+              FROM app.import_batch_row r
+              JOIN app.customer c ON c.cccd = r.cccd
+              JOIN app.account_type t ON t.code = r.account_type_code
+              WHERE r.import_batch_id = #{importBatchId} AND r.result = 'VALID'
+              ORDER BY r.row_number) s
+    </insert>
+
+    <insert id="insertImportBatchHistory">
+        INSERT INTO app.account_status_history (account_id, from_status, to_status, ticket_id, changed_by)
+        SELECT a.id, NULL, 'ACTIVE', #{ticketId}, #{changedBy}
+        FROM app.import_batch_row r
+        JOIN app.customer c ON c.cccd = r.cccd
+        JOIN app.account a ON a.customer_id = c.id
+        WHERE r.import_batch_id = #{importBatchId} AND r.result = 'VALID'
+    </insert>
+
     <insert id="insertStatusHistory">
         INSERT INTO app.account_status_history (account_id, from_status, to_status, ticket_id, changed_by)
         VALUES (#{accountId}, #{fromStatus}, #{toStatus}, #{ticketId}, #{changedBy})
@@ -96,7 +121,9 @@
 
     <!-- Chi tiết tài khoản thêm 2 ô "Mở bởi", "Duyệt mở bởi" (spec phiếu mục 10.6), đọc chéo ticket, employee.
          LEFT JOIN LATERAL: với mỗi tài khoản, lấy phiếu Mở tài khoản mới nhất của nó (LIMIT 1); không có phiếu nào
-         (tài khoản mẫu) thì 2 cột rỗng. Người duyệt chỉ tính khi phiếu đó Đã duyệt hoặc Hoàn tất. -->
+         (tài khoản mẫu) thì 2 cột rỗng. Người duyệt chỉ tính khi phiếu đó Đã duyệt hoặc Hoàn tất.
+         Tài khoản mở theo lô không gắn phiếu nào qua account_id: tìm phiếu lô qua dòng import đã tạo tài khoản này
+         (import_batch_row.account_id, spec import mục 10.4). -->
     <select id="findById" resultType="AccountRow">
         SELECT base.*, opener.opened_by_name, opener.open_approved_by_name
         FROM (
@@ -110,7 +137,9 @@
             FROM app.ticket open_ticket
             JOIN app.employee creator ON creator.id = open_ticket.created_by
             LEFT JOIN app.employee reviewer ON reviewer.id = open_ticket.reviewed_by
-            WHERE open_ticket.account_id = base.id AND open_ticket.type = 'MO_TAI_KHOAN'
+            WHERE (open_ticket.account_id = base.id AND open_ticket.type = 'MO_TAI_KHOAN')
+               OR open_ticket.import_batch_id = (SELECT r.import_batch_id FROM app.import_batch_row r
+                                                 WHERE r.account_id = base.id)
             ORDER BY open_ticket.id DESC
             LIMIT 1
         ) opener ON true

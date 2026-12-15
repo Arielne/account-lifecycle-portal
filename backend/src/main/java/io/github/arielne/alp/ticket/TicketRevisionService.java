@@ -14,6 +14,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -28,6 +29,7 @@ public class TicketRevisionService {
     static final String ONLY_CREATOR_EDITS = "Chỉ người tạo phiếu được sửa";
     static final String ONLY_CREATOR_CANCELS = "Chỉ người tạo phiếu được hủy";
     static final String ONLY_REJECTED_EDITABLE = "Chỉ sửa được phiếu đang Bị từ chối";
+    static final String BATCH_NOT_EDITABLE = "Phiếu lô chỉ bỏ dòng rồi gửi lại ở trang chi tiết phiếu";
 
     private final TicketMapper ticketMapper;
     private final TicketAttachmentService attachmentService;
@@ -39,6 +41,7 @@ public class TicketRevisionService {
     /** Dữ liệu điền sẵn cho màn sửa phiếu: chỉ người tạo (403), chỉ phiếu Bị từ chối (409). */
     public TicketEditData findEditData(Long ticketId) {
         TicketReviewRow ticket = requireTicket(ticketMapper.findForRevision(ticketId));
+        requireSingleTicket(ticket);
         requireEditableBy(ticket, currentEmployeeService.get());
         TicketEditRow row = ticketMapper.findEditData(ticketId);
         TicketEditData.CustomerData customer = null;
@@ -62,6 +65,7 @@ public class TicketRevisionService {
     public void resubmit(Long ticketId, TicketResubmitRequest request, List<MultipartFile> files) {
         CurrentEmployee editor = currentEmployeeService.get();
         TicketReviewRow ticket = requireTicket(ticketMapper.lockForReview(ticketId));
+        requireSingleTicket(ticket);
         requireEditableBy(ticket, editor);
         requireAccountUnchanged(ticket);
         String taskId = ticketWorkflow.findReviseTaskId(ticket.getProcessInstanceId());
@@ -84,6 +88,54 @@ public class TicketRevisionService {
         auditNote.setDescription(TicketDescriptions.accountChange(TicketType.valueOf(ticket.getType()),
                 ticket.getAccountNumber(), AccountStatus.valueOf(ticket.getFromStatus()),
                 AccountStatus.valueOf(ticket.getToStatus())));
+    }
+
+    /**
+     * Phiếu lô, trước khi bỏ dòng (spec import mục 8.4 bước 1): khóa phiếu tới hết transaction, kiểm người tạo (403)
+     * và phiếu Bị từ chối (409, QT-11). importbatch gọi trong transaction gửi lại, trước khi đổi dòng của lô, để thứ
+     * tự khóa giống bước duyệt (khóa phiếu rồi mới đổi dòng): hai việc chạy cùng lúc thì một việc chờ, không kẹt nhau.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockBatchForResubmit(Long ticketId) {
+        TicketReviewRow ticket = requireTicket(ticketMapper.lockForReview(ticketId));
+        requireBatchTicket(ticket);
+        requireEditableBy(ticket, currentEmployeeService.get());
+    }
+
+    /**
+     * Gửi lại phiếu lô sau khi importbatch đã bỏ các dòng người tạo chọn (spec import mục 8.4 bước 5): về Chờ duyệt,
+     * lý do ghi lại theo số khách còn lại (I7), lịch sử ghi các dòng đã bỏ, quy trình về bước duyệt.
+     * excludedRowNumbers: số dòng Excel của các dòng vừa bỏ (rỗng là không bỏ dòng nào); rowCount: số khách còn lại.
+     */
+    @Transactional
+    @Audited(action = "RESUBMIT", objectType = "TICKET")
+    public void resubmitBatch(Long ticketId, List<Integer> excludedRowNumbers, int rowCount) {
+        CurrentEmployee editor = currentEmployeeService.get();
+        TicketReviewRow ticket = requireTicket(ticketMapper.lockForReview(ticketId));
+        requireBatchTicket(ticket);
+        requireEditableBy(ticket, editor);
+        String taskId = ticketWorkflow.findReviseTaskId(ticket.getProcessInstanceId());
+        if (taskId == null) {
+            throw new BusinessException(HttpStatus.CONFLICT, ONLY_REJECTED_EDITABLE);
+        }
+        ticketMapper.resubmitTicket(ticketId, TicketDescriptions.batchReason(rowCount, ticket.getBatchFileName()));
+        String note = "Gửi lại, không bỏ dòng";
+        if (!excludedRowNumbers.isEmpty()) {
+            List<String> numbers = new ArrayList<>();
+            for (Integer rowNumber : excludedRowNumbers) {
+                numbers.add(String.valueOf(rowNumber));
+            }
+            note = "Bỏ " + excludedRowNumbers.size() + " dòng: " + String.join(", ", numbers);
+        }
+        ticketMapper.insertHistory(ticketId, TicketAction.RESUBMITTED.name(), TicketStatus.REJECTED.name(),
+                TicketStatus.PENDING_APPROVAL.name(), editor.id(), note);
+        ticketWorkflow.completeRevise(taskId);
+        String description = TicketDescriptions.batch(rowCount, ticket.getBatchFileName());
+        if (!excludedRowNumbers.isEmpty()) {
+            description = description + " · bỏ " + excludedRowNumbers.size() + " dòng";
+        }
+        auditNote.setObjectId(ticket.getCode());
+        auditNote.setDescription(description);
     }
 
     /**
@@ -116,6 +168,19 @@ public class TicketRevisionService {
             throw new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy phiếu");
         }
         return ticket;
+    }
+
+    /** Màn sửa phiếu chỉ cho phiếu lẻ; phiếu lô bỏ dòng và gửi lại ở trang chi tiết (spec import mục 5, I6). */
+    private void requireSingleTicket(TicketReviewRow ticket) {
+        if (ticket.isBatch()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, BATCH_NOT_EDITABLE);
+        }
+    }
+
+    private void requireBatchTicket(TicketReviewRow ticket) {
+        if (!ticket.isBatch()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "Phiếu này không phải phiếu lô");
+        }
     }
 
     /** Chỉ người tạo (403), chỉ phiếu Bị từ chối (409); người hủy thay (D12) không được sửa. */
@@ -219,11 +284,17 @@ public class TicketRevisionService {
                 ticket.getBranchId());
     }
 
-    /** Số CCCD mới không được thuộc hồ sơ khác (kể cả hồ sơ chưa từng mở tài khoản, vì CCCD là duy nhất). */
+    /**
+     * Số CCCD mới không được thuộc hồ sơ khác (kể cả hồ sơ chưa từng mở tài khoản, vì CCCD là duy nhất), cũng không
+     * được đang nằm trong phiếu lô chưa xử lý xong (spec import I9).
+     */
     private void requireCccdFree(String cccd, Long ownCustomerId) {
         CustomerStateRow row = ticketMapper.findCustomerState(cccd, null);
         if (row != null && !row.getCustomerId().equals(ownCustomerId)) {
             throw new BusinessException(HttpStatus.CONFLICT, "Số CCCD đã có hồ sơ khách hàng");
+        }
+        if (row == null) {
+            TicketService.requireCccdNotInBatch(ticketMapper, cccd);
         }
     }
 
@@ -256,12 +327,20 @@ public class TicketRevisionService {
         return attachments;
     }
 
-    /** "Mở tài khoản · TK 1030000001 · Chờ mở → Đã đóng · Lý do: ... · hủy thay Nguyễn Thị Lan" (spec mục 12). */
+    /**
+     * "Mở tài khoản · TK 1030000001 · Chờ mở → Đã đóng · Lý do: ... · hủy thay Nguyễn Thị Lan" (spec mục 12); phiếu
+     * lô không gắn tài khoản: "Mở tài khoản theo lô · 186 khách · danh-sach.xlsx · Lý do: ...".
+     */
     private String describeCancel(TicketReviewRow ticket, boolean opensAccount, String reason, boolean onBehalf) {
-        AccountStatus from = AccountStatus.valueOf(ticket.getFromStatus());
-        String description = TicketType.valueOf(ticket.getType()).labelFor(from) + " · TK " + ticket.getAccountNumber();
-        if (opensAccount) {
-            description = description + " · " + from.getLabel() + " → " + AccountStatus.CLOSED.getLabel();
+        String description;
+        if (ticket.isBatch()) {
+            description = TicketDescriptions.batch(ticket.getBatchRowCount(), ticket.getBatchFileName());
+        } else {
+            AccountStatus from = AccountStatus.valueOf(ticket.getFromStatus());
+            description = TicketType.valueOf(ticket.getType()).labelFor(from) + " · TK " + ticket.getAccountNumber();
+            if (opensAccount) {
+                description = description + " · " + from.getLabel() + " → " + AccountStatus.CLOSED.getLabel();
+            }
         }
         description = TicketDescriptions.withReason(description, reason);
         if (onBehalf) {

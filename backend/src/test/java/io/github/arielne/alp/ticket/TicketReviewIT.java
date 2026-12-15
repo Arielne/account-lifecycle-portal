@@ -103,7 +103,7 @@ class TicketReviewIT {
 
         // Chạy
         mockMvc.perform(post("/api/tickets/" + ticketId + "/approve").with(checker()).with(csrf()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
 
         // Kiểm tra kết quả: phiếu, tài khoản
         Map<String, Object> ticket = jdbcTemplate.queryForMap("SELECT t.status, t.reviewed_by, t.reviewed_at,"
@@ -140,7 +140,7 @@ class TicketReviewIT {
 
         // Chạy
         mockMvc.perform(post("/api/tickets/" + ticketId + "/approve").with(checker()).with(csrf()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
 
         // Kiểm tra kết quả
         Map<String, Object> account = jdbcTemplate.queryForMap("SELECT a.id, a.status,"
@@ -167,9 +167,9 @@ class TicketReviewIT {
 
         // Chạy: duyệt cả 2 phiếu
         mockMvc.perform(post("/api/tickets/" + reactivateTicketId + "/approve").with(checker()).with(csrf()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
         mockMvc.perform(post("/api/tickets/" + unblockTicketId + "/approve").with(checker()).with(csrf()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
 
         // Kiểm tra kết quả: cả 2 đều Hoạt động; chỉ tài khoản vừa kích hoạt lại có ngày giao dịch là hôm nay
         String todayInVietnam = "last_transaction_at = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date";
@@ -232,7 +232,7 @@ class TicketReviewIT {
                         "$.message");
             }
         }
-        assertTrue(statuses.contains(204) && statuses.contains(409), "Kết quả 2 lần duyệt cùng lúc: " + statuses);
+        assertTrue(statuses.contains(200) && statuses.contains(409), "Kết quả 2 lần duyệt cùng lúc: " + statuses);
         assertEquals("Phiếu này vừa được người khác xử lý", conflictMessage);
         assertEquals(1, count("SELECT count(*) FROM app.outbox_event WHERE aggregate_id = ?",
                 String.valueOf(ticketId)));

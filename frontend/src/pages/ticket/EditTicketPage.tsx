@@ -14,7 +14,7 @@ import { ticketTypeLabel } from '../../components/ticketType.ts'
 import { useCurrentUser } from '../auth/useCurrentUser.ts'
 import { ACCOUNT_TYPES_QUERY_KEY, fetchAccountTypes } from '../catalog/accountTypeApi.ts'
 import ConfirmDocumentsField from './ConfirmDocumentsField.tsx'
-import { selectedFiles } from './createTicketForm.ts'
+import { isBlockingCccdState, selectedFiles } from './createTicketForm.ts'
 import {
   EDIT_STEP_TITLES,
   fieldsOfEditStep,
@@ -117,7 +117,7 @@ function EditTicketForm({ data }: { data: TicketEditData }) {
   }
 
   // Số CCCD mới đã có hồ sơ khác hoặc đang chờ ở phiếu khác thì không cho đi tiếp (D2, D5).
-  const blocked = step === 0 && (customerCheck?.state === 'EXISTS' || customerCheck?.state === 'PENDING')
+  const blocked = step === 0 && isBlockingCccdState(customerCheck)
   return (
     <Flex vertical gap={16}>
       <PageHeading

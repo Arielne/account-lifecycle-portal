@@ -20,6 +20,8 @@ public class TicketListFilter {
     private OffsetDateTime createdBefore;
     private Long accountId;
     private Long customerId;
+    /** Đơn vị đề nghị của phiếu lô chứa chuỗi này (không phân biệt hoa thường). */
+    private String requestingUnit;
     private long offset;
     private int size;
 }

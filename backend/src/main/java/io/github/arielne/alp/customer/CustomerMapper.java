@@ -35,6 +35,12 @@ public interface CustomerMapper {
     /** Thêm hồ sơ mới; id do database sinh được gán lại vào record. */
     int insert(CustomerRecord record);
 
+    /**
+     * Tạo hồ sơ cho mọi dòng hợp lệ của một lô import (phiếu lô được duyệt, spec import mục 8.1), 1 câu
+     * INSERT ... SELECT đọc chéo bảng import_batch_row; trả số hồ sơ đã tạo.
+     */
+    int insertFromImportBatch(@Param("importBatchId") Long importBatchId, @Param("branchId") Long branchId);
+
     /** Ghi đè toàn bộ hồ sơ theo id (hồ sơ chưa từng mở được tài khoản, D6); giữ nguyên id và ngày tạo. */
     int updateProfile(CustomerRecord record);
 }

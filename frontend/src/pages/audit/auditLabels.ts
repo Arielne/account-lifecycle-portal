@@ -6,6 +6,8 @@ export const OBJECT_TYPE_LABELS: Record<string, string> = {
   BRANCH: 'Chi nhánh',
   EMPLOYEE: 'Nhân viên',
   TICKET: 'Phiếu',
+  IMPORT_BATCH: 'Lô import',
+  REPORT: 'Báo cáo',
 }
 
 /** Màn nơi thao tác được làm, ghi dưới bảng Trước, Sau khi mở rộng dòng. */
@@ -46,10 +48,22 @@ const ACCOUNT_ACTION_LABELS: Record<string, string> = {
   CHANGE_STATUS: 'Đổi trạng thái',
 }
 
+/** Tải file import lên (CN-18, spec import mục 13). */
+const IMPORT_BATCH_ACTION_LABELS: Record<string, string> = {
+  UPLOAD: 'Tải file import',
+}
+
+/** Mỗi lần xuất báo cáo (CN-19, spec báo cáo mục 9). */
+const REPORT_ACTION_LABELS: Record<string, string> = {
+  EXPORT: 'Xuất báo cáo',
+}
+
 const ACTION_LABELS_BY_OBJECT: Record<string, Record<string, string>> = {
   ACCOUNT: ACCOUNT_ACTION_LABELS,
   EMPLOYEE: EMPLOYEE_ACTION_LABELS,
   TICKET: TICKET_ACTION_LABELS,
+  IMPORT_BATCH: IMPORT_BATCH_ACTION_LABELS,
+  REPORT: REPORT_ACTION_LABELS,
 }
 
 /** Nhãn của hành động phụ thuộc loại đối tượng: CREATE trên chi nhánh là "Thêm danh mục", trên phiếu là "Tạo phiếu". */
@@ -76,6 +90,13 @@ export const ACTION_FILTER_OPTIONS = [
   { value: 'UNLOCK', label: 'Mở khóa' },
   { value: 'SELF_REGISTER', label: 'Tự đăng ký' },
   { value: 'CHANGE_STATUS', label: 'Đổi trạng thái' },
+  { value: 'RESUBMIT', label: 'Gửi lại' },
+  { value: 'CANCEL', label: 'Hủy' },
+  { value: 'APPROVE', label: 'Duyệt' },
+  { value: 'REJECT', label: 'Từ chối' },
+  { value: 'COMPLETE', label: 'Hoàn tất' },
+  { value: 'UPLOAD', label: 'Tải file lên' },
+  { value: 'EXPORT', label: 'Xuất báo cáo' },
 ]
 
 export const OBJECT_TYPE_FILTER_OPTIONS = Object.keys(OBJECT_TYPE_LABELS).map((objectType) => ({

@@ -51,6 +51,9 @@ function NewCustomerFields({ branchName, accountTypeOptions, customerCheck, onCu
       if (result.state === 'PENDING') {
         throw new Error(`Hồ sơ khách đang chờ duyệt ở phiếu ${result.ticketCode}`)
       }
+      if (result.state === 'IN_BATCH') {
+        throw new Error(`CCCD đang nằm trong phiếu lô ${result.ticketCode} chờ duyệt`)
+      }
     },
   }
   // Ngày cấp không trước ngày sinh: rule dạng hàm đọc ô ngày sinh lúc kiểm.

@@ -1,9 +1,10 @@
 // Khối 3 của Tổng quan (CN-06, spec Tổng quan mục 6.5): Tạo phiếu nhanh của Giao dịch viên. Mỗi ô một loại phiếu lẻ, bấm
-// vào thì mở màn Tạo phiếu với ?loai= nên bỏ qua bước chọn loại (CN-11). Ô "Mở theo lô từ Excel" thêm cùng màn Import (E4).
+// vào thì mở màn Tạo phiếu với ?loai= nên bỏ qua bước chọn loại (CN-11). Ô thứ 5 "Mở theo lô từ Excel" mở màn Import
+// (E4, spec import mục 10.4). 5 ô xếp theo lưới tự chia cột như bản thiết kế: màn rộng 1 hàng, màn hẹp xuống dòng.
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Card, Col, Flex, Row, Space, Typography } from 'antd'
-import { CloseCircleOutlined, LockOutlined, PlusOutlined, UnlockOutlined } from '@ant-design/icons'
+import { Card, Flex, Space, Typography } from 'antd'
+import { CloseCircleOutlined, DownloadOutlined, LockOutlined, PlusOutlined, UnlockOutlined } from '@ant-design/icons'
 import type { TicketType } from '../../components/ticketType.ts'
 
 interface QuickCreateItem {
@@ -11,6 +12,8 @@ interface QuickCreateItem {
   title: string
   description: string
   icon: ReactNode
+  /** Màn mở khi bấm; bỏ trống là màn Tạo phiếu đúng loại. */
+  to?: string
 }
 
 const QUICK_CREATE_ITEMS: QuickCreateItem[] = [
@@ -33,7 +36,21 @@ const QUICK_CREATE_ITEMS: QuickCreateItem[] = [
     description: 'Hoạt động, Phong tỏa hoặc Ngủ đông',
     icon: <CloseCircleOutlined />,
   },
+  {
+    type: 'MO_TK_THEO_LO',
+    title: 'Mở theo lô từ Excel',
+    description: 'Nhiều khách mới từ 1 file Excel',
+    icon: <DownloadOutlined />,
+    to: '/bao-cao/import',
+  },
 ]
+
+// auto-fit: mỗi ô rộng ít nhất 170px, đủ chỗ thì 5 ô một hàng; min(170px, 100%) để màn rất hẹp không tràn ngang.
+const GRID_STYLE = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(min(170px, 100%), 1fr))',
+  gap: 16,
+} as const
 
 function QuickCreateBlock() {
   return (
@@ -44,23 +61,21 @@ function QuickCreateBlock() {
         </Typography.Title>
         <Typography.Text type="secondary">Bấm là vào thẳng bước điền thông tin</Typography.Text>
       </div>
-      <Row gutter={[16, 16]}>
+      <div style={GRID_STYLE}>
         {QUICK_CREATE_ITEMS.map((item) => (
-          <Col key={item.type} xs={24} sm={12} lg={6}>
-            <Link to={`/phieu/tao-moi?loai=${item.type}`}>
-              <Card hoverable size="small">
-                <Space align="start">
-                  {item.icon}
-                  <Flex vertical>
-                    <Typography.Text strong>{item.title}</Typography.Text>
-                    <Typography.Text type="secondary">{item.description}</Typography.Text>
-                  </Flex>
-                </Space>
-              </Card>
-            </Link>
-          </Col>
+          <Link key={item.type} to={item.to ?? `/phieu/tao-moi?loai=${item.type}`}>
+            <Card hoverable size="small" style={{ height: '100%' }}>
+              <Space align="start">
+                {item.icon}
+                <Flex vertical>
+                  <Typography.Text strong>{item.title}</Typography.Text>
+                  <Typography.Text type="secondary">{item.description}</Typography.Text>
+                </Flex>
+              </Space>
+            </Card>
+          </Link>
         ))}
-      </Row>
+      </div>
     </Flex>
   )
 }

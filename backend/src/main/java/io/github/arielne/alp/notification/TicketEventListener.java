@@ -4,6 +4,7 @@ import io.github.arielne.alp.common.BusinessException;
 import io.github.arielne.alp.common.KafkaTopics;
 import io.github.arielne.alp.common.OutboxEvents;
 import io.github.arielne.alp.common.OutboxMessage;
+import io.github.arielne.alp.importbatch.ImportBatchService;
 import io.github.arielne.alp.ticket.TicketService;
 import io.github.arielne.alp.ticket.TicketStatus;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Component;
  * @KafkaListener: Spring Kafka tự đọc topic trong một luồng riêng và gọi method này cho từng message, lần lượt theo
  * thứ tự. Method ném lỗi thì Spring Kafka đọc lại đúng message đó và gọi lại sau (NotificationKafkaConfig).
  * Kafka giao "ít nhất một lần": phiếu đã Hoàn tất thì bỏ qua sự kiện duyệt tới lần hai, không gửi mail lần nữa.
+ * Phiếu lô (spec import mục 9): sự kiện TICKET_BATCH_APPROVED, mỗi khách 1 mail, người tạo 1 mail tổng kết.
  * notification chỉ đọc bảng của module khác (NotificationMapper) và gọi TicketService để ghi kết quả, không tự ghi bảng của module khác.
  */
 @Component
@@ -31,6 +33,7 @@ public class TicketEventListener {
     private final NotificationMapper notificationMapper;
     private final TicketResultMailer ticketResultMailer;
     private final TicketService ticketService;
+    private final ImportBatchService importBatchService;
 
     @KafkaListener(topics = KafkaTopics.TICKET_EVENTS)
     public void onTicketEvent(String message) {
@@ -42,10 +45,6 @@ public class TicketEventListener {
         TicketMailData ticket = notificationMapper.findTicketMail(ticketId);
         if (ticket == null) {
             log.warn("Sự kiện {} trỏ tới phiếu {} không có, bỏ qua", event.eventType(), ticketId);
-            return;
-        }
-        if (ticket.getAccountNumber() == null) {
-            log.info("Phiếu lô {} gửi mail theo spec import theo lô (chưa làm), bỏ qua", ticket.getCode());
             return;
         }
         try {
@@ -60,6 +59,10 @@ public class TicketEventListener {
     private void handle(String eventType, TicketMailData ticket) {
         if (OutboxEvents.TICKET_APPROVED.equals(eventType)) {
             handleApproved(ticket);
+            return;
+        }
+        if (OutboxEvents.TICKET_BATCH_APPROVED.equals(eventType)) {
+            handleBatchApproved(ticket);
             return;
         }
         if (OutboxEvents.TICKET_REJECTED.equals(eventType)) {
@@ -82,6 +85,31 @@ public class TicketEventListener {
         }
         ticketResultMailer.sendApprovedToCustomer(ticket);
         ticketResultMailer.sendApprovedToCreator(ticket);
+        completeTicket(ticket);
+    }
+
+    /**
+     * Phiếu lô được duyệt (spec import mục 9): gửi mail cho từng khách chưa nhận, đánh dấu ngay sau mỗi mail để lần
+     * nhận sự kiện sau (gửi lỗi giữa chừng, Spring Kafka thử lại) chỉ gửi cho khách còn thiếu; rồi gửi mail tổng kết
+     * cho người tạo và chuyển phiếu sang Hoàn tất. Mail tổng kết không có cờ riêng: lỗi sau bước đó thì người tạo có
+     * thể nhận 2 lần, như mail của phiếu lẻ.
+     */
+    private void handleBatchApproved(TicketMailData ticket) {
+        if (!TicketStatus.APPROVED.name().equals(ticket.getStatus())) {
+            log.info("Phiếu {} không còn Đã duyệt, bỏ qua sự kiện duyệt tới lần nữa", ticket.getCode());
+            return;
+        }
+        for (BatchMailRow row : notificationMapper.findBatchMailRows(ticket.getImportBatchId())) {
+            ticketResultMailer.sendBatchAccountOpened(row, ticket.getCode());
+            importBatchService.markRowMailSent(row.getRowId());
+        }
+        ticketResultMailer.sendBatchApprovedToCreator(ticket,
+                notificationMapper.countBatchAccountsByType(ticket.getImportBatchId()));
+        completeTicket(ticket);
+    }
+
+    /** Phiếu sang Hoàn tất; trả 409 (phiếu vừa đổi trạng thái) thì bỏ qua, thử lại cũng không đổi được. */
+    private void completeTicket(TicketMailData ticket) {
         try {
             ticketService.markMailSent(ticket.getId());
         } catch (BusinessException exception) {

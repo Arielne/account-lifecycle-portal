@@ -119,11 +119,13 @@ public class TicketController {
         return ticketQueryService.findDetail(id);
     }
 
-    /** CN-16: duyệt phiếu; không có thân request. */
+    /**
+     * CN-16: duyệt phiếu; không có thân request. Trả APPROVED, hoặc REJECTED kèm câu báo khi phiếu lô có dòng hỏng và
+     * đã được trả về người tạo (spec import mục 8.2).
+     */
     @PostMapping("/{id}/approve")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void approve(@PathVariable Long id) {
-        ticketReviewService.approve(id);
+    public TicketReviewResult approve(@PathVariable Long id) {
+        return ticketReviewService.approve(id);
     }
 
     /** CN-17: từ chối phiếu kèm lý do. */

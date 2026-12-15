@@ -119,6 +119,27 @@ public class AccountService {
     }
 
     /**
+     * Phiếu lô được duyệt (spec import mục 8.1 bước 2.4, IT5): tạo hồ sơ khách (qua CustomerService) và 1 tài khoản
+     * Hoạt động cho mọi dòng hợp lệ của lô, cùng dòng lịch sử "(chưa có) → Hoạt động" gắn phiếu lô và người duyệt.
+     * Chỉ importbatch gọi, trong transaction duyệt, sau khi đã kiểm lại các dòng; vài câu INSERT ... SELECT cho cả lô.
+     * Ngày mở là ngày duyệt theo giờ Việt Nam, như tài khoản mở lẻ được duyệt. Trả số tài khoản đã tạo.
+     * Xóa cache 2 danh sách danh mục như openPendingForCustomer.
+     */
+    @Caching(evict = {
+            @CacheEvict(cacheNames = CatalogCacheConfig.ACCOUNT_TYPES, key = CatalogCacheConfig.LIST_KEY),
+            @CacheEvict(cacheNames = CatalogCacheConfig.BRANCHES, key = CatalogCacheConfig.LIST_KEY)})
+    public int openImportBatch(Long importBatchId, Long branchId, Long reviewerId, Long ticketId) {
+        int customers = customerService.createFromImportBatch(importBatchId, branchId);
+        int accounts = accountMapper.insertImportBatchAccounts(importBatchId, branchId, LocalDate.now(VIETNAM));
+        if (accounts != customers) {
+            throw new IllegalStateException("Lô import " + importBatchId + " tạo " + customers + " khách nhưng "
+                    + accounts + " tài khoản");
+        }
+        accountMapper.insertImportBatchHistory(importBatchId, ticketId, reviewerId);
+        return accounts;
+    }
+
+    /**
      * Ghi dòng lịch sử "(chưa có) → Chờ mở" cho tài khoản vừa mở bằng phiếu Mở tài khoản (V14). Tách khỏi hàm mở tài
      * khoản vì dòng lịch sử trỏ tới phiếu, mà phiếu lại trỏ tới tài khoản: tài khoản phải có trước, rồi tới phiếu,
      * rồi mới ghi được dòng này. ticket gọi ngay sau khi INSERT phiếu, cùng transaction.

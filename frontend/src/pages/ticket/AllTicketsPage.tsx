@@ -1,6 +1,7 @@
 // Màn Tất cả phiếu (CN-14, màn 3.10, spec phiếu mục 10.4): phiếu của mọi chi nhánh (QT-04), lọc theo trạng thái
-// (Segmented kèm số phiếu, D8), mã phiếu, loại, chi nhánh, khoảng ngày tạo. Bộ lọc và số trang nằm trên URL như màn Tài
-// khoản: nút Back giữ bộ lọc; các tham số không có thông tin cá nhân. Backend lọc, đếm và phân trang 10 dòng.
+// (Segmented kèm số phiếu, D8), mã phiếu, loại, chi nhánh, khoảng ngày tạo; chọn loại phiếu lô thì có thêm ô Đơn vị đề
+// nghị (spec import I8). Bộ lọc và số trang nằm trên URL như màn Tài khoản: nút Back giữ bộ lọc; các tham số không có
+// thông tin cá nhân. Backend lọc, đếm và phân trang 10 dòng.
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Button, Card, DatePicker, Flex, Form, Input, Segmented, Select } from 'antd'
@@ -22,10 +23,12 @@ const TYPE_PARAM = 'loai'
 const BRANCH_PARAM = 'chi-nhanh'
 const FROM_PARAM = 'tu'
 const TO_PARAM = 'den'
+const UNIT_PARAM = 'don-vi'
 const PAGE_PARAM = 'trang'
 
 const CODE_PATTERN = /^[A-Za-z0-9-]{1,20}$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const UNIT_MAX_LENGTH = 150
 const ALL = 'ALL'
 const STATUS_ORDER: TicketStatus[] = ['PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'COMPLETED', 'CANCELLED']
 const TICKET_TYPES: TicketType[] = [...SINGLE_TICKET_TYPES, 'MO_TK_THEO_LO']
@@ -94,15 +97,23 @@ function withCount(label: string, count: number | undefined): string {
 function readFilters(searchParams: URLSearchParams): TicketListFilters {
   const status = searchParams.get(STATUS_PARAM)
   const code = searchParams.get(CODE_PARAM)
-  const type = searchParams.get(TYPE_PARAM)
+  const type = TICKET_TYPES.find((value) => value === searchParams.get(TYPE_PARAM))
   return {
     statuses: STATUS_ORDER.filter((value) => value === status),
     code: code !== null && CODE_PATTERN.test(code) ? code : undefined,
-    type: TICKET_TYPES.find((value) => value === type),
+    type,
     branchId: readPositiveNumber(searchParams.get(BRANCH_PARAM)),
     createdFrom: readDate(searchParams.get(FROM_PARAM)),
     createdTo: readDate(searchParams.get(TO_PARAM)),
+    // Ô Đơn vị đề nghị chỉ có khi lọc phiếu lô.
+    requestingUnit: type === 'MO_TK_THEO_LO' ? readUnit(searchParams.get(UNIT_PARAM)) : undefined,
   }
+}
+
+/** Đơn vị đề nghị: bỏ khoảng trắng hai đầu; rỗng hoặc dài quá 150 ký tự (người dùng sửa tay URL) thì bỏ qua. */
+function readUnit(text: string | null): string | undefined {
+  const unit = text?.trim()
+  return unit && unit.length <= UNIT_MAX_LENGTH ? unit : undefined
 }
 
 function readPage(searchParams: URLSearchParams): number {
@@ -137,6 +148,7 @@ function toSearchParams(filters: TicketListFilters, page: number): URLSearchPara
     [BRANCH_PARAM, filters.branchId],
     [FROM_PARAM, filters.createdFrom],
     [TO_PARAM, filters.createdTo],
+    [UNIT_PARAM, filters.requestingUnit],
   ]
   for (const [name, value] of values) {
     if (value !== undefined) {
@@ -171,9 +183,27 @@ function FilterBar({ filters, branches, onChange }: FilterBarProps) {
           style={{ width: 200 }}
           options={TYPE_OPTIONS}
           value={filters.type}
-          onChange={(type?: TicketType) => onChange({ ...filters, type })}
+          onChange={(type?: TicketType) => onChange({
+            ...filters,
+            type,
+            requestingUnit: type === 'MO_TK_THEO_LO' ? filters.requestingUnit : undefined,
+          })}
         />
       </Form.Item>
+      {filters.type === 'MO_TK_THEO_LO' && (
+        <Form.Item label="Đơn vị đề nghị">
+          {/* key theo giá trị trên URL như ô mã phiếu: "Xóa lọc" hay nút Back thì ô dựng lại với giá trị mới. */}
+          <Input.Search
+            key={filters.requestingUnit ?? ''}
+            allowClear
+            placeholder="Tên đơn vị"
+            maxLength={UNIT_MAX_LENGTH}
+            defaultValue={filters.requestingUnit}
+            style={{ width: 220 }}
+            onSearch={(value) => onChange({ ...filters, requestingUnit: value.trim() || undefined })}
+          />
+        </Form.Item>
+      )}
       <Form.Item label="Chi nhánh">
         <Select
           allowClear

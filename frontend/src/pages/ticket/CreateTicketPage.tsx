@@ -16,6 +16,7 @@ import { CUSTOMER_QUERY_KEY, fetchCustomer } from '../customer/customerApi.ts'
 import AccountTargetFields from './AccountTargetFields.tsx'
 import {
   fieldsOfStep,
+  isBlockingCccdState,
   selectedFiles,
   toCreateData,
   type CreateTicketFormValues,
@@ -203,7 +204,10 @@ function CreateTicketPage() {
   )
 }
 
-/** Khóa nút Tiếp tục khi bước 2 đã biết là không đi tiếp được: tài khoản không hợp lệ, CCCD đã có hoặc đang chờ. */
+/**
+ * Khóa nút Tiếp tục khi bước 2 đã biết là không đi tiếp được: tài khoản không hợp lệ, CCCD đã có, đang chờ duyệt hoặc
+ * đang nằm trong phiếu lô chưa xử lý xong (spec import I9).
+ */
 function isNextBlocked(step: number, type: TicketType | undefined, mode: CustomerMode | undefined,
                        eligibility: TicketEligibility | null, customerCheck: CustomerCheckResult | null): boolean {
   if (step !== 1) {
@@ -213,7 +217,7 @@ function isNextBlocked(step: number, type: TicketType | undefined, mode: Custome
     return eligibility !== null && !eligibility.allowed
   }
   if (mode === 'NEW') {
-    return customerCheck?.state === 'EXISTS' || customerCheck?.state === 'PENDING'
+    return isBlockingCccdState(customerCheck)
   }
   return false
 }

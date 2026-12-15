@@ -180,7 +180,7 @@ Mọi đường dẫn `/api/tickets/**` thuộc `ticket`; `ADMIN` luôn nhận 4
 | POST | `/api/tickets` | MAKER | CN-11 | multipart: phần `data` (JSON, mục 7.1) và `files` (1–5 file); trả `{ id, code }` |
 | PUT | `/api/tickets/{id}` | MAKER (người tạo) | CN-12 | multipart: sửa rồi gửi lại |
 | POST | `/api/tickets/{id}/cancel` | MAKER (người tạo; người cùng chi nhánh khi người tạo đã bị khóa, D12) | CN-13 | `{ "reason": "..." }` (D4) |
-| POST | `/api/tickets/{id}/approve` | CHECKER | CN-16 | Không có thân request |
+| POST | `/api/tickets/{id}/approve` | CHECKER | CN-16 | Không có thân request; trả 200 `{ status, message }`: phiếu lẻ luôn `APPROVED`, `message` rỗng; phiếu lô có thể `REJECTED` khi lô có dòng hỏng (spec importbatch mục 8.2) |
 | POST | `/api/tickets/{id}/reject` | CHECKER | CN-17 | `{ "reason": "..." }`, 1–500 ký tự |
 | GET | `/api/accounts/{id}/status-history` | MAKER, CHECKER | CN-10 | Thuộc `account`: Vòng đời tài khoản (mục 10.6) |
 

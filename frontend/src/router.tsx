@@ -20,6 +20,7 @@ import {
   DashboardPage,
   EditTicketPage,
   EmployeePage,
+  ImportPage,
   PendingReviewPage,
   TicketDetailPage,
 } from './lazyPages.ts'
@@ -37,6 +38,7 @@ const PAGE_ELEMENTS: Record<string, ReactNode> = {
   '/danh-muc/loai-tai-khoan': <AccountTypePage />,
   '/danh-muc/chi-nhanh': <BranchPage />,
   '/nhan-vien': <EmployeePage />,
+  '/bao-cao/import': <ImportPage />,
   '/audit-log': <AuditLogPage />,
 }
 

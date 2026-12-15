@@ -13,7 +13,9 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.arielne.alp.common.BusinessException;
+import io.github.arielne.alp.importbatch.ImportBatchService;
 import io.github.arielne.alp.ticket.TicketService;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,8 +25,10 @@ import org.springframework.mail.MailSendException;
 
 /**
  * Test nhanh cho TicketEventListener (spec phiếu mục 9 bước 3, mục 9.1): duyệt thì gửi 2 mail rồi mới Hoàn tất phiếu,
- * từ chối thì gửi 1 mail, sự kiện tới lần hai không gửi lại, gửi lỗi thì ném lỗi để Spring Kafka thử lại.
- * NotificationMapper, TicketResultMailer, TicketService là mock; OutboxMessageReader chạy thật, đọc đúng dạng message.
+ * từ chối thì gửi 1 mail, sự kiện tới lần hai không gửi lại, gửi lỗi thì ném lỗi để Spring Kafka thử lại. Phiếu lô
+ * (spec import mục 9): mỗi khách 1 mail, đánh dấu ngay sau mỗi mail, rồi mail tổng kết và Hoàn tất.
+ * NotificationMapper, TicketResultMailer, TicketService, ImportBatchService là mock; OutboxMessageReader chạy thật,
+ * đọc đúng dạng message.
  */
 class TicketEventListenerTest {
 
@@ -32,10 +36,13 @@ class TicketEventListenerTest {
             {"eventType": "TICKET_APPROVED", "payload": {"ticketId": 5, "ticketCode": "PYC-2026-0005"}}""";
     private static final String REJECTED_MESSAGE = """
             {"eventType": "TICKET_REJECTED", "payload": {"ticketId": 5, "ticketCode": "PYC-2026-0005"}}""";
+    private static final String BATCH_APPROVED_MESSAGE = """
+            {"eventType": "TICKET_BATCH_APPROVED", "payload": {"ticketId": 5, "ticketCode": "PYC-2026-0005"}}""";
 
     private NotificationMapper notificationMapper;
     private TicketResultMailer ticketResultMailer;
     private TicketService ticketService;
+    private ImportBatchService importBatchService;
     private TicketEventListener listener;
 
     @BeforeEach
@@ -43,8 +50,9 @@ class TicketEventListenerTest {
         notificationMapper = mock(NotificationMapper.class);
         ticketResultMailer = mock(TicketResultMailer.class);
         ticketService = mock(TicketService.class);
+        importBatchService = mock(ImportBatchService.class);
         listener = new TicketEventListener(new OutboxMessageReader(new ObjectMapper()), notificationMapper,
-                ticketResultMailer, ticketService);
+                ticketResultMailer, ticketService, importBatchService);
     }
 
     @Test
@@ -125,18 +133,64 @@ class TicketEventListenerTest {
     }
 
     @Test
-    @DisplayName("Phiếu lô (chưa gắn tài khoản) thì bỏ qua: mail của phiếu lô làm ở phần import theo lô")
-    void batchTicketIsSkipped() {
+    @DisplayName("Import, test 16: phiếu lô được duyệt thì mỗi khách 1 mail, đánh dấu ngay, rồi tổng kết, Hoàn tất")
+    void batchApprovedEventSendsOneMailPerRowThenSummary() {
         // Chuẩn bị
-        TicketMailData batchTicket = ticket("APPROVED");
-        batchTicket.setAccountNumber(null);
-        when(notificationMapper.findTicketMail(5L)).thenReturn(batchTicket);
+        TicketMailData ticket = batchTicket("APPROVED");
+        BatchMailRow first = batchRow(31L, "1030000001");
+        BatchMailRow second = batchRow(32L, "1030000002");
+        List<BatchMailTypeCount> accountTypes = List.of(new BatchMailTypeCount());
+        when(notificationMapper.findTicketMail(5L)).thenReturn(ticket);
+        when(notificationMapper.findBatchMailRows(9L)).thenReturn(List.of(first, second));
+        when(notificationMapper.countBatchAccountsByType(9L)).thenReturn(accountTypes);
 
         // Chạy
-        listener.onTicketEvent(APPROVED_MESSAGE);
+        listener.onTicketEvent(BATCH_APPROVED_MESSAGE);
 
         // Kiểm tra kết quả
-        verifyNoInteractions(ticketResultMailer, ticketService);
+        InOrder inOrder = inOrder(ticketResultMailer, importBatchService, ticketService);
+        inOrder.verify(ticketResultMailer).sendBatchAccountOpened(first, "PYC-2026-0005");
+        inOrder.verify(importBatchService).markRowMailSent(31L);
+        inOrder.verify(ticketResultMailer).sendBatchAccountOpened(second, "PYC-2026-0005");
+        inOrder.verify(importBatchService).markRowMailSent(32L);
+        inOrder.verify(ticketResultMailer).sendBatchApprovedToCreator(ticket, accountTypes);
+        inOrder.verify(ticketService).markMailSent(5L);
+        verify(ticketResultMailer, never()).sendApprovedToCustomer(any());
+    }
+
+    @Test
+    @DisplayName("Import, test 16: mail khách thứ hai lỗi thì dòng đầu đã đánh dấu, dòng sau chưa, phiếu chưa Hoàn tất")
+    void batchMailErrorKeepsSentRowsMarked() {
+        // Chuẩn bị
+        BatchMailRow first = batchRow(31L, "1030000001");
+        BatchMailRow second = batchRow(32L, "1030000002");
+        when(notificationMapper.findTicketMail(5L)).thenReturn(batchTicket("APPROVED"));
+        when(notificationMapper.findBatchMailRows(9L)).thenReturn(List.of(first, second));
+        doThrow(new MailSendException("Mailpit tắt")).when(ticketResultMailer)
+                .sendBatchAccountOpened(second, "PYC-2026-0005");
+
+        // Chạy
+        assertThrows(MailSendException.class, () -> listener.onTicketEvent(BATCH_APPROVED_MESSAGE));
+
+        // Kiểm tra kết quả: lần Kafka đọc lại, findBatchMailRows chỉ còn dòng 32
+        verify(importBatchService).markRowMailSent(31L);
+        verify(importBatchService, never()).markRowMailSent(32L);
+        verify(ticketResultMailer, never()).sendBatchApprovedToCreator(any(), any());
+        verify(ticketService, never()).markMailSent(anyLong());
+    }
+
+    @Test
+    @DisplayName("Sự kiện duyệt phiếu lô tới lần hai, phiếu đã Hoàn tất: không gửi mail nào")
+    void batchApprovedEventForCompletedTicketIsSkipped() {
+        // Chuẩn bị
+        when(notificationMapper.findTicketMail(5L)).thenReturn(batchTicket("COMPLETED"));
+
+        // Chạy
+        listener.onTicketEvent(BATCH_APPROVED_MESSAGE);
+
+        // Kiểm tra kết quả
+        verify(notificationMapper, never()).findBatchMailRows(anyLong());
+        verifyNoInteractions(ticketResultMailer, ticketService, importBatchService);
     }
 
     @Test
@@ -165,5 +219,28 @@ class TicketEventListenerTest {
         ticket.setToStatus("BLOCKED");
         ticket.setAccountNumber("1020000050");
         return ticket;
+    }
+
+    private TicketMailData batchTicket(String status) {
+        TicketMailData ticket = new TicketMailData();
+        ticket.setId(5L);
+        ticket.setCode("PYC-2026-0005");
+        ticket.setType("MO_TK_THEO_LO");
+        ticket.setStatus(status);
+        ticket.setToStatus("ACTIVE");
+        ticket.setImportBatchId(9L);
+        ticket.setBatchFileName("danh-sach.xlsx");
+        ticket.setBatchRowCount(2);
+        return ticket;
+    }
+
+    private BatchMailRow batchRow(Long rowId, String accountNumber) {
+        BatchMailRow row = new BatchMailRow();
+        row.setRowId(rowId);
+        row.setCustomerName("Khách " + rowId);
+        row.setCustomerEmail("khach" + rowId + "@example.com");
+        row.setAccountNumber(accountNumber);
+        row.setAccountTypeName("Thanh toán");
+        return row;
     }
 }

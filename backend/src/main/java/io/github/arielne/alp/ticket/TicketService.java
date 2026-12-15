@@ -63,6 +63,36 @@ public class TicketService {
     }
 
     /**
+     * Tạo phiếu lô từ một lô import đã kiểm tra (CN-18 bước 6, spec import mục 7 bước 4); chỉ importbatch gọi, trong
+     * transaction gửi lô, sau khi đã kiểm lại các dòng. Phiếu không gắn tài khoản nào (tài khoản chỉ được tạo lúc
+     * duyệt), không có giấy tờ; lý do do hệ thống ghi (I7). Người tạo, chi nhánh lấy từ người đang đăng nhập (QT-04).
+     */
+    @Transactional
+    @Audited(action = "CREATE", objectType = "TICKET")
+    public TicketCreated createBatch(Long importBatchId, String fileName, int rowCount) {
+        CurrentEmployee creator = currentEmployeeWithBranch();
+        String code = nextCode();
+        String processInstanceId = ticketWorkflow.start(code, TicketType.MO_TK_THEO_LO.name());
+        TicketRecord record = new TicketRecord();
+        record.setCode(code);
+        record.setType(TicketType.MO_TK_THEO_LO.name());
+        record.setStatus(TicketStatus.PENDING_APPROVAL.name());
+        record.setBranchId(creator.branchId());
+        record.setCreatedBy(creator.id());
+        record.setToStatus(TicketType.MO_TK_THEO_LO.getTargetStatus().name());
+        record.setReason(TicketDescriptions.batchReason(rowCount, fileName));
+        record.setSubmitCount(1);
+        record.setProcessInstanceId(processInstanceId);
+        record.setImportBatchId(importBatchId);
+        ticketMapper.insertTicket(record);
+        ticketMapper.insertHistory(record.getId(), TicketAction.SUBMITTED.name(), null,
+                TicketStatus.PENDING_APPROVAL.name(), creator.id(), null);
+        auditNote.setObjectId(code);
+        auditNote.setDescription(TicketDescriptions.batch(rowCount, fileName));
+        return new TicketCreated(record.getId(), code);
+    }
+
+    /**
      * Đã gửi xong mail kết quả duyệt (CN-24, spec phiếu mục 9 bước 3); notification gọi từ luồng đọc Kafka. Khóa
      * phiếu; phiếu còn Đã duyệt thì sang Hoàn tất, ghi lịch sử với người làm rỗng (Hệ thống), báo Camunda đã gửi xong
      * mail để quy trình kết thúc. Phiếu không còn Đã duyệt (sự kiện tới lần hai) thì 409 và không ghi gì.
@@ -86,9 +116,16 @@ public class TicketService {
         auditNote.setDescription(describeCompletion(ticket));
     }
 
-    /** "Đã gửi mail kết quả · Phong tỏa · TK 1024118603 · Hoạt động → Phong tỏa"; phiếu lô chưa có tài khoản. */
+    /**
+     * "Đã gửi mail kết quả · Phong tỏa · TK 1024118603 · Hoạt động → Phong tỏa"; phiếu lô không gắn tài khoản nên ghi
+     * "Đã gửi mail kết quả · Mở tài khoản theo lô · 186 khách · danh-sach.xlsx".
+     */
     private String describeCompletion(TicketReviewRow ticket) {
         TicketType type = TicketType.valueOf(ticket.getType());
+        if (ticket.isBatch()) {
+            return "Đã gửi mail kết quả · " + TicketDescriptions.batch(ticket.getBatchRowCount(),
+                    ticket.getBatchFileName());
+        }
         if (ticket.getFromStatus() == null) {
             return "Đã gửi mail kết quả · " + type.labelFor(null);
         }
@@ -109,10 +146,17 @@ public class TicketService {
                 account.getStatus(), type.getTargetStatus().name(), problem == null, problem);
     }
 
-    /** Trạng thái của số CCCD cho phiếu Mở tài khoản (NEW, EXISTS, REUSABLE, PENDING; spec phiếu mục 7.1). */
+    /**
+     * Trạng thái của số CCCD cho phiếu Mở tài khoản (NEW, EXISTS, REUSABLE, PENDING; spec phiếu mục 7.1). Chưa có hồ
+     * sơ mà số đó đang nằm trong phiếu lô chưa xử lý xong thì IN_BATCH kèm mã phiếu lô (spec import I9).
+     */
     public CustomerCheckResult checkCustomer(String cccd) {
         CustomerStateRow row = ticketMapper.findCustomerState(cccd, null);
         if (row == null) {
+            String batchTicketCode = ticketMapper.findOpenBatchTicketCode(cccd);
+            if (batchTicketCode != null) {
+                return new CustomerCheckResult(CustomerCccdState.IN_BATCH, null, batchTicketCode);
+            }
             return new CustomerCheckResult(CustomerCccdState.NEW, null, null);
         }
         return new CustomerCheckResult(stateOf(row), row.getCustomerId(), row.getPendingTicketCode());
@@ -225,6 +269,7 @@ public class TicketService {
         accountService.lockCustomerByCccd(cccd);
         CustomerStateRow row = ticketMapper.findCustomerState(cccd, null);
         if (row == null) {
+            requireCccdNotInBatch(ticketMapper, cccd);
             return null;
         }
         CustomerCccdState state = stateOf(row);
@@ -246,6 +291,18 @@ public class TicketService {
             return CustomerCccdState.REUSABLE;
         }
         return CustomerCccdState.EXISTS;
+    }
+
+    /**
+     * I9: số CCCD đang nằm trong phiếu lô chưa xử lý xong thì không tạo phiếu lẻ cho số đó, không thì lúc duyệt lô dòng
+     * đó hỏng và cả phiếu lô bị trả về. Dùng chung cho tạo phiếu và sửa phiếu (TicketRevisionService).
+     */
+    static void requireCccdNotInBatch(TicketMapper ticketMapper, String cccd) {
+        String batchTicketCode = ticketMapper.findOpenBatchTicketCode(cccd);
+        if (batchTicketCode != null) {
+            throw new BusinessException(HttpStatus.CONFLICT,
+                    "Số CCCD đang nằm trong phiếu lô " + batchTicketCode + " chưa xử lý xong");
+        }
     }
 
     private BusinessException pendingProfile(String ticketCode) {

@@ -56,6 +56,8 @@ function reviewTicket(id: number, waitingMinutes: number): ReviewTicket {
     newCustomer: false,
     accountNumber: '1029500000001',
     customerName: 'Phạm Văn Bình',
+    batchFileName: null,
+    batchRowCount: null,
     createdByName: 'Đỗ Thị Hoa',
     lastSubmittedAt: '2026-10-19T01:05:00Z',
     waitingMinutes,
@@ -72,6 +74,8 @@ function rejectedTicket(id: number, type: RejectedTicket['type'], rejectReason: 
     newCustomer: !isBatch,
     accountNumber: null,
     customerName: isBatch ? null : 'Phạm Văn Bình',
+    batchFileName: isBatch ? 'danh-sach.xlsx' : null,
+    batchRowCount: isBatch ? 186 : null,
     lastSubmittedAt: '2026-10-19T01:05:00Z',
     rejectReason,
     reviewedByName: 'Trần Minh Khoa',
@@ -263,12 +267,15 @@ describe('Màn Tổng quan', () => {
       expect(await screen.findByText('/phieu/21/sua')).toBeInTheDocument()
     })
 
-    it('Phiếu lô bị trả lại: Mở phiếu dẫn tới trang chi tiết phiếu', async () => {
+    it('Phiếu lô bị trả lại: ghi số khách, tên file; Mở phiếu dẫn tới chi tiết (spec import test 23)', async () => {
       // Chuẩn bị
       renderDashboard(['MAKER'])
 
+      // Kiểm tra: phiếu lô ghi số khách và tên file thay cho họ tên khách
+      expect(await screen.findByText(/186 khách · danh-sach\.xlsx/)).toBeInTheDocument()
+
       // Chạy
-      fireEvent.click(await screen.findByRole('button', { name: 'Mở phiếu' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Mở phiếu' }))
 
       // Kiểm tra kết quả
       expect(await screen.findByText('/phieu/22')).toBeInTheDocument()
@@ -328,19 +335,21 @@ describe('Màn Tổng quan', () => {
     })
   })
 
-  it('Khối 3: 4 ô Tạo phiếu nhanh dẫn tới màn Tạo phiếu đúng loại (test 14)', async () => {
+  it('Khối 3: 4 ô phiếu lẻ mở Tạo phiếu đúng loại, ô thứ 5 mở màn Import (test 14, spec import test 23)', async () => {
     // Chuẩn bị
     renderDashboard(['MAKER'])
     await screen.findByText('Tạo phiếu nhanh')
 
-    // Kiểm tra kết quả: href của 4 link theo đúng thứ tự ô
-    const expectedTypes = ['MO_TAI_KHOAN', 'PHONG_TOA', 'GO_PHONG_TOA', 'DONG_TAI_KHOAN']
-    const links = ['Mở tài khoản', 'Phong tỏa', 'Gỡ phong tỏa, Kích hoạt lại', 'Đóng tài khoản'].map((title) =>
-      screen.getByText(title).closest('a'),
-    )
-    expect(links.map((link) => link?.getAttribute('href'))).toEqual(
-      expectedTypes.map((type) => `/phieu/tao-moi?loai=${type}`),
-    )
+    // Kiểm tra kết quả: href của 5 link theo đúng thứ tự ô
+    const titles = ['Mở tài khoản', 'Phong tỏa', 'Gỡ phong tỏa, Kích hoạt lại', 'Đóng tài khoản', 'Mở theo lô từ Excel']
+    const links = titles.map((title) => screen.getByText(title).closest('a'))
+    expect(links.map((link) => link?.getAttribute('href'))).toEqual([
+      '/phieu/tao-moi?loai=MO_TAI_KHOAN',
+      '/phieu/tao-moi?loai=PHONG_TOA',
+      '/phieu/tao-moi?loai=GO_PHONG_TOA',
+      '/phieu/tao-moi?loai=DONG_TAI_KHOAN',
+      '/bao-cao/import',
+    ])
   })
 
   it('Khối 6: số có dấu chấm ngăn hàng nghìn; bấm Ngủ đông mở màn Tài khoản đã lọc (test 15)', async () => {

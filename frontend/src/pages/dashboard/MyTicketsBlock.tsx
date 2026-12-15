@@ -6,6 +6,7 @@ import TicketStatusTag from '../../components/TicketStatusTag.tsx'
 import { ticketTypeLabel } from '../../components/ticketType.ts'
 import { resubmitLabel } from '../ticket/ticketFormat.ts'
 import type { DashboardTicket, DoneTicket, MyTicketsData, WaitingTicket } from './dashboardApi.ts'
+import { shortTicketTarget } from './dashboardFormat.ts'
 import { TicketCodeLink, WaitingTimeTag } from './DashboardTicketParts.tsx'
 
 function MyTicketsBlock({ data }: { data: MyTicketsData }) {
@@ -36,12 +37,13 @@ function MyTicketsBlock({ data }: { data: MyTicketsData }) {
   )
 }
 
-/** Mã phiếu (link), loại phiếu · họ tên khách. */
+/** Mã phiếu (link), loại phiếu · họ tên khách; phiếu lô là số khách và tên file. */
 function TicketSummary({ ticket }: { ticket: DashboardTicket }) {
+  const target = shortTicketTarget(ticket)
   return (
     <Typography.Text>
       <TicketCodeLink ticket={ticket} /> {ticketTypeLabel(ticket.type, ticket.fromStatus)}
-      {ticket.customerName === null ? '' : ` · ${ticket.customerName}`}
+      {target === null ? '' : ` · ${target}`}
     </Typography.Text>
   )
 }

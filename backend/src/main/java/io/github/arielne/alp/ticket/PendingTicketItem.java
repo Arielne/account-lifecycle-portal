@@ -25,4 +25,9 @@ public class PendingTicketItem {
     private boolean overdue;
     private String accountNumber;
     private String customerName;
+    /** Phiếu lô: lô import, tên file, đơn vị đề nghị, số khách; phiếu lẻ là null (spec import mục 10.4). */
+    private Long importBatchId;
+    private String batchFileName;
+    private String requestingUnit;
+    private Integer batchRowCount;
 }

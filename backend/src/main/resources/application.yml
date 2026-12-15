@@ -83,6 +83,11 @@ spring:
       group-id: alp-notification
       # Group chạy lần đầu thì đọc từ đầu topic, để sự kiện gửi trước lúc backend khởi động xong vẫn được nhận.
       auto-offset-reset: earliest
+  # Import theo lô có thread pool riêng (ImportAsyncConfig). Spring Boot chỉ tạo executor mặc định
+  # applicationTaskExecutor khi chưa có bean Executor nào, trừ khi đặt force (spec import mục 6.3).
+  task:
+    execution:
+      mode: force
   # Giấy tờ của phiếu: mỗi file tối đa 5 MB, một lần gửi tối đa 5 file (spec phiếu, mục 11.1).
   servlet:
     multipart:
@@ -119,6 +124,8 @@ storage:
     secret-key: ${STORAGE_S3_SECRET_KEY:}
     # Bucket private chứa giấy tờ của phiếu (QT-10).
     ticket-bucket: giay-to
+    # Bucket private chứa file Excel gốc của import theo lô (CN-18, QT-10).
+    import-bucket: import
 
 server:
   # Cổng 8080 đã dành cho KeyCloak.

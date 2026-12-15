@@ -289,7 +289,7 @@ class TicketRevisionIT {
         // Mở bởi, Duyệt mở bởi: phiếu Mở tài khoản được duyệt
         long openingTicket = createTicket(newCustomerJson(newCccd(), "Khách Mới Được Duyệt"));
         mockMvc.perform(post("/api/tickets/" + openingTicket + "/approve").with(checker()).with(csrf()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk());
         long openedAccountId = jdbcTemplate.queryForObject("SELECT account_id FROM app.ticket WHERE id = ?",
                 Long.class, openingTicket);
         mockMvc.perform(get("/api/accounts/" + openedAccountId).with(maker()))

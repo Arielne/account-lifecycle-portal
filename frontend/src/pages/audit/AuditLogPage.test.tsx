@@ -135,4 +135,31 @@ describe('Màn Audit log', () => {
     expect(screen.queryByText('CHANGE_STATUS')).not.toBeInTheDocument()
     expect(screen.queryByText('ACCOUNT')).not.toBeInTheDocument()
   })
+
+  it('Lọc theo một hành động của phiếu: chọn Duyệt thì gọi API với mã APPROVE, về trang 1', async () => {
+    // Chuẩn bị
+    renderPage()
+    await rowWith('Đổi trạng thái')
+
+    // Chạy: mở ô Hành động rồi chọn "Duyệt"
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Hành động' }))
+    fireEvent.click(await screen.findByTitle('Duyệt'))
+
+    // Kiểm tra kết quả
+    await vi.waitFor(() => expect(fetchAuditLogs).toHaveBeenLastCalledWith({ action: 'APPROVE' }, 1))
+  })
+
+  it('Ô Hành động có đủ hành động của phiếu, lô import và báo cáo', async () => {
+    // Chuẩn bị
+    renderPage()
+    await rowWith('Đổi trạng thái')
+
+    // Chạy
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Hành động' }))
+
+    // Kiểm tra kết quả: AntD chỉ dựng các lựa chọn đang thấy, nên kiểm bằng title của từng lựa chọn
+    for (const label of ['Gửi lại', 'Hủy', 'Duyệt', 'Từ chối', 'Hoàn tất', 'Tải file lên', 'Xuất báo cáo']) {
+      expect(await screen.findByTitle(label)).toBeInTheDocument()
+    }
+  })
 })

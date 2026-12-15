@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- SQL cho ImportBatchMapper (CN-18). Ghi bảng import_batch, import_batch_row; đọc chéo customer, ticket,
+     account_type, account, employee. Danh sách số CCCD truyền vào bằng 1 mảng Postgres (= ANY, spec import IT4), ép
+     sang bpchar[] cho cùng kiểu với cột char(12) để Postgres dùng được index. -->
+<mapper namespace="io.github.arielne.alp.importbatch.ImportBatchMapper">
+
+    <insert id="insertBatch" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO app.import_batch (file_name, storage_key, status, total_rows, valid_rows, error_rows, created_by)
+        VALUES (#{fileName}, #{storageKey}, 'CHECKING', #{totalRows}, 0, 0, #{createdBy})
+    </insert>
+
+    <!-- LEFT JOIN ticket: lô chưa gửi chưa có phiếu; ticket.import_batch_id UNIQUE nên tối đa 1 phiếu. -->
+    <sql id="batchSelect">
+        SELECT b.id, b.file_name, b.storage_key, b.requesting_unit, b.status, b.total_rows, b.checked_rows,
+               b.valid_rows, b.error_rows, b.created_by, creator.full_name AS creator_name, b.created_at,
+               b.checked_at, b.failure_reason,
+               tk.id AS ticket_id, tk.code AS ticket_code, tk.status AS ticket_status
+        FROM app.import_batch b
+        JOIN app.employee creator ON creator.id = b.created_by
+        LEFT JOIN app.ticket tk ON tk.import_batch_id = b.id
+    </sql>
+
+    <select id="findBatch" resultType="ImportBatchRow">
+        <include refid="batchSelect"/>
+        WHERE b.id = #{id}
+    </select>
+
+    <!-- FOR UPDATE OF b: chỉ khóa dòng lô. Hai lần bấm Gửi cùng một lô: lần sau đứng chờ rồi thấy lô Đã gửi. -->
+    <select id="lockBatch" resultType="ImportBatchRow">
+        <include refid="batchSelect"/>
+        WHERE b.id = #{id}
+        FOR UPDATE OF b
+    </select>
+
+    <update id="updateProgress">
+        UPDATE app.import_batch SET checked_rows = #{checkedRows} WHERE id = #{id}
+    </update>
+
+    <update id="finishCheck">
+        UPDATE app.import_batch
+        SET status = 'CHECKED', total_rows = #{totalRows}, checked_rows = #{totalRows}, valid_rows = #{validRows},
+            error_rows = #{errorRows}, checked_at = now()
+        WHERE id = #{id} AND status = 'CHECKING'
+    </update>
+
+    <update id="failBatch">
+        UPDATE app.import_batch SET status = 'FAILED', failure_reason = #{reason}
+        WHERE id = #{id} AND status = 'CHECKING'
+    </update>
+
+    <update id="failAllChecking">
+        UPDATE app.import_batch SET status = 'FAILED', failure_reason = #{reason} WHERE status = 'CHECKING'
+    </update>
+
+    <insert id="insertRow">
+        INSERT INTO app.import_batch_row (import_batch_id, row_number, full_name, date_of_birth, gender, cccd,
+                                          id_issue_date, id_issue_place, phone, email, address, account_type_code,
+                                          result, error_reason)
+        VALUES (#{importBatchId}, #{rowNumber}, #{fullName}, #{dateOfBirth}, #{gender}, #{cccd}, #{idIssueDate},
+                #{idIssuePlace}, #{phone}, #{email}, #{address}, #{accountTypeCode}, #{result}, #{errorReason})
+    </insert>
+
+    <select id="findExistingCustomerCccds" resultType="string">
+        SELECT c.cccd
+        FROM app.customer c
+        WHERE c.cccd = ANY(#{cccds,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}::bpchar[])
+    </select>
+
+    <!-- QT-13 (I1): chỉ tính dòng hợp lệ của lô đã gửi mà phiếu còn Chờ duyệt hoặc Bị từ chối; lô chưa gửi, phiếu đã
+         hủy, dòng đã bỏ không tính. DISTINCT ON: mỗi CCCD 1 dòng, lấy phiếu cũ nhất. Dùng index một phần của V19. -->
+    <select id="findOpenBatchHolders" resultType="ImportCccdHolder">
+        SELECT DISTINCT ON (r.cccd) r.cccd, tk.code AS ticket_code
+        FROM app.import_batch_row r
+        JOIN app.ticket tk ON tk.import_batch_id = r.import_batch_id
+        WHERE r.result = 'VALID' AND tk.status IN ('PENDING_APPROVAL', 'REJECTED')
+          AND r.cccd = ANY(#{cccds,typeHandler=org.apache.ibatis.type.ArrayTypeHandler}::bpchar[])
+        ORDER BY r.cccd, tk.id
+    </select>
+
+    <select id="findAccountTypeCodes" resultType="string">
+        SELECT code FROM app.account_type
+    </select>
+
+    <select id="findValidRows" resultType="ImportRecheckRow">
+        SELECT id, row_number, full_name, cccd, account_type_code
+        FROM app.import_batch_row
+        WHERE import_batch_id = #{batchId} AND result = 'VALID'
+        ORDER BY row_number
+    </select>
+
+    <update id="updateRowResult">
+        UPDATE app.import_batch_row SET result = #{result}, error_reason = #{errorReason} WHERE id = #{id}
+    </update>
+
+    <update id="refreshCounts">
+        UPDATE app.import_batch b
+        SET valid_rows = (SELECT count(*) FROM app.import_batch_row r
+                          WHERE r.import_batch_id = b.id AND r.result = 'VALID'),
+            error_rows = (SELECT count(*) FROM app.import_batch_row r
+                          WHERE r.import_batch_id = b.id AND r.result = 'ERROR')
+        WHERE b.id = #{batchId}
+    </update>
+
+    <update id="markSubmitted">
+        UPDATE app.import_batch SET status = 'SUBMITTED', requesting_unit = #{requestingUnit} WHERE id = #{id}
+    </update>
+
+    <!-- pg_advisory_xact_lock trả kiểu void; gọi ở FROM để câu SELECT có 1 dòng trả về cho MyBatis. Khóa tự nhả khi
+         transaction kết thúc. -->
+    <select id="lockSubmissions" resultType="int">
+        SELECT 1 FROM pg_advisory_xact_lock(#{key})
+    </select>
+
+    <!-- Tìm tên không dấu như màn Khách hàng: so qua cùng hàm app.unaccent_vi (V11). right(cccd, 4): 4 số cuối. -->
+    <sql id="rowFilters">
+        WHERE r.import_batch_id = #{batchId}
+        <if test="results != null">
+            AND r.result = ANY(#{results,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})
+        </if>
+        <if test="cccdSuffix != null">AND right(r.cccd, 4) = #{cccdSuffix}</if>
+        <if test="nameKeyword != null">
+            AND strpos(app.unaccent_vi(r.full_name), app.unaccent_vi(#{nameKeyword})) &gt; 0
+        </if>
+    </sql>
+
+    <select id="findRows" resultType="ImportRowItem">
+        SELECT r.id, r.row_number, r.full_name, r.cccd, r.date_of_birth, r.account_type_code,
+               t.name AS account_type_name, r.result, r.error_reason, r.account_id, a.account_number
+        FROM app.import_batch_row r
+        LEFT JOIN app.account_type t ON t.code = r.account_type_code
+        LEFT JOIN app.account a ON a.id = r.account_id
+        <include refid="rowFilters"/>
+        ORDER BY r.row_number
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countRows" resultType="long">
+        SELECT count(*)
+        FROM app.import_batch_row r
+        <include refid="rowFilters"/>
+    </select>
+
+    <select id="findErrorRows" resultType="ImportRowItem">
+        SELECT id, row_number, error_reason
+        FROM app.import_batch_row
+        WHERE import_batch_id = #{batchId} AND result = 'ERROR'
+        ORDER BY row_number
+    </select>
+
+    <select id="countByResult" resultType="ImportCount">
+        SELECT result AS name, count(*) AS count
+        FROM app.import_batch_row
+        WHERE import_batch_id = #{batchId}
+        GROUP BY result
+    </select>
+
+    <select id="countByAccountType" resultType="ImportCount">
+        SELECT coalesce(t.name, r.account_type_code) AS name, count(*) AS count
+        FROM app.import_batch_row r
+        LEFT JOIN app.account_type t ON t.code = r.account_type_code
+        WHERE r.import_batch_id = #{batchId} AND r.result IN ('VALID', 'CREATED')
+        GROUP BY coalesce(t.name, r.account_type_code)
+        ORDER BY count(*) DESC, coalesce(t.name, r.account_type_code)
+    </select>
+
+    <update id="excludeRows">
+        UPDATE app.import_batch_row
+        SET result = 'EXCLUDED', error_reason = #{reason}
+        WHERE import_batch_id = #{batchId} AND result = 'VALID'
+          AND id = ANY(#{rowIds,typeHandler=org.apache.ibatis.type.ArrayTypeHandler})
+    </update>
+
+    <!-- Mỗi khách mới có đúng 1 tài khoản vừa tạo, nên ghép dòng với tài khoản qua CCCD không nhầm (spec mục 8.1). -->
+    <update id="markRowsCreated">
+        UPDATE app.import_batch_row r
+        SET result = 'CREATED', account_id = a.id
+        FROM app.customer c
+        JOIN app.account a ON a.customer_id = c.id
+        WHERE r.import_batch_id = #{batchId} AND r.result = 'VALID' AND c.cccd = r.cccd
+    </update>
+
+    <update id="markRowMailSent">
+        UPDATE app.import_batch_row SET mail_sent_at = now() WHERE id = #{rowId} AND mail_sent_at IS NULL
+    </update>
+
+    <select id="findTicketRef" resultType="ImportTicketRef">
+        SELECT tk.id AS ticket_id, tk.import_batch_id AS batch_id, tk.branch_id, tk.reviewed_by
+        FROM app.ticket tk
+        WHERE tk.code = #{ticketCode}
+    </select>
+</mapper>
