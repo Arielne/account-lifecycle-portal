@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- CN-19: 3 báo cáo, chỉ đọc. Câu đếm và câu đọc dòng của mỗi báo cáo dùng chung 1 điều kiện lọc (thẻ sql), để số
+     "ước tính N dòng" khớp với số dòng của file. Mọi sắp xếp có cột cuối là cột duy nhất để thứ tự cố định. -->
+<mapper namespace="io.github.arielne.alp.report.ReportMapper">
+
+    <!-- Danh sách tài khoản (spec báo cáo mục 5.1). opened_at kiểu date nên so thẳng với ngày lọc; tài khoản Chờ mở
+         có opened_at rỗng nên không ra khi có lọc ngày mở. -->
+    <sql id="accountWhere">
+        <where>
+            <if test="statuses != null and !statuses.isEmpty()">
+                a.status IN
+                <foreach collection="statuses" item="status" open="(" separator="," close=")">#{status}</foreach>
+            </if>
+            <if test="branchId != null">AND a.branch_id = #{branchId}</if>
+            <if test="openedFrom != null">AND a.opened_at &gt;= #{openedFrom}</if>
+            <if test="openedTo != null">AND a.opened_at &lt;= #{openedTo}</if>
+        </where>
+    </sql>
+
+    <select id="countAccounts" resultType="long">
+        SELECT count(*) FROM app.account a
+        <include refid="accountWhere"/>
+    </select>
+
+    <select id="findAccounts" resultType="AccountReportRow">
+        SELECT a.account_number, c.full_name AS customer_name, c.cccd, t.name AS account_type_name, a.status,
+               b.name AS branch_name, a.opened_at
+        FROM app.account a
+        JOIN app.customer c ON c.id = a.customer_id
+        JOIN app.account_type t ON t.id = a.account_type_id
+        JOIN app.branch b ON b.id = a.branch_id
+        <include refid="accountWhere"/>
+        ORDER BY
+        <choose>
+            <when test="groupBy == 'BRANCH'">b.name, b.id,</when>
+            <otherwise>
+                CASE a.status WHEN 'PENDING_OPEN' THEN 1 WHEN 'ACTIVE' THEN 2 WHEN 'BLOCKED' THEN 3
+                              WHEN 'DORMANT' THEN 4 ELSE 5 END,
+            </otherwise>
+        </choose>
+        a.account_number
+        <if test="limit != null">LIMIT #{limit}</if>
+    </select>
+
+    <!-- Tài khoản ngủ đông (spec báo cáo mục 3, 5.2): "Ngủ đông từ" là dòng lịch sử mới nhất có to_status DORMANT.
+         LEFT JOIN LATERAL: với mỗi tài khoản chạy câu con lấy 1 dòng đó; không có dòng nào thì các cột rỗng. -->
+    <sql id="dormantFromWhere">
+        FROM app.account a
+        JOIN app.customer c ON c.id = a.customer_id
+        JOIN app.account_type t ON t.id = a.account_type_id
+        JOIN app.branch b ON b.id = a.branch_id
+        LEFT JOIN LATERAL (
+            SELECT h.changed_at
+            FROM app.account_status_history h
+            WHERE h.account_id = a.id AND h.to_status = 'DORMANT'
+            ORDER BY h.changed_at DESC, h.id DESC
+            LIMIT 1
+        ) last_dormant ON true
+        WHERE a.status = 'DORMANT'
+        <if test="branchId != null">AND a.branch_id = #{branchId}</if>
+        <if test="accountTypeId != null">AND a.account_type_id = #{accountTypeId}</if>
+        <if test="dormantFrom != null">AND last_dormant.changed_at &gt;= #{dormantFrom}</if>
+        <if test="dormantTo != null">AND last_dormant.changed_at &lt; #{dormantTo}</if>
+    </sql>
+
+    <select id="countDormantAccounts" resultType="long">
+        SELECT count(*)
+        <include refid="dormantFromWhere"/>
+    </select>
+
+    <!-- Tài khoản không có dòng lịch sử đã ngủ đông từ trước khi có bảng lịch sử, nên xếp lên đầu (NULLS FIRST). -->
+    <select id="findDormantAccounts" resultType="DormantReportRow">
+        SELECT a.account_number, c.full_name AS customer_name, t.name AS account_type_name, b.name AS branch_name,
+               a.last_transaction_at,
+               (last_dormant.changed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS dormant_since
+        <include refid="dormantFromWhere"/>
+        ORDER BY last_dormant.changed_at NULLS FIRST, a.account_number
+        <if test="limit != null">LIMIT #{limit}</if>
+    </select>
+
+    <!-- Phiếu đã duyệt (spec báo cáo mục 5.3, R2): Đã duyệt và Hoàn tất; phiếu hệ thống trả về đang Bị từ chối nên
+         không ra. -->
+    <sql id="approvedWhere">
+        WHERE tk.status IN ('APPROVED', 'COMPLETED')
+          AND tk.reviewed_at &gt;= #{reviewedFrom} AND tk.reviewed_at &lt; #{reviewedTo}
+        <if test="type != null">AND tk.type = #{type}</if>
+        <if test="reviewerId != null">AND tk.reviewed_by = #{reviewerId}</if>
+    </sql>
+
+    <select id="countApprovedTickets" resultType="long">
+        SELECT count(*) FROM app.ticket tk
+        <include refid="approvedWhere"/>
+    </select>
+
+    <!-- LEFT JOIN account: phiếu lô không gắn tài khoản; số tài khoản lô đã tạo đếm ở import_batch_row. -->
+    <select id="findApprovedTickets" resultType="ApprovedTicketReportRow">
+        SELECT tk.code, tk.type, tk.from_status, a.account_number,
+               CASE WHEN tk.import_batch_id IS NULL THEN NULL
+                    ELSE (SELECT count(*) FROM app.import_batch_row r
+                          WHERE r.import_batch_id = tk.import_batch_id AND r.result = 'CREATED')
+               END AS batch_account_count,
+               b.name AS branch_name, creator.full_name AS creator_name, reviewer.full_name AS reviewer_name,
+               tk.reviewed_at
+        FROM app.ticket tk
+        JOIN app.branch b ON b.id = tk.branch_id
+        JOIN app.employee creator ON creator.id = tk.created_by
+        LEFT JOIN app.employee reviewer ON reviewer.id = tk.reviewed_by
+        LEFT JOIN app.account a ON a.id = tk.account_id
+        <include refid="approvedWhere"/>
+        ORDER BY tk.reviewed_at, tk.id
+        <if test="limit != null">LIMIT #{limit}</if>
+    </select>
+
+    <select id="findReviewers" resultType="ReportReviewer">
+        SELECT e.id, e.full_name, b.name AS branch_name
+        FROM app.employee e
+        LEFT JOIN app.branch b ON b.id = e.branch_id
+        WHERE EXISTS (SELECT 1 FROM app.ticket tk
+                      WHERE tk.reviewed_by = e.id AND tk.status IN ('APPROVED', 'COMPLETED'))
+        ORDER BY e.full_name, e.id
+    </select>
+
+    <select id="findBranchName" resultType="string">
+        SELECT name FROM app.branch WHERE id = #{id}
+    </select>
+
+    <select id="findAccountTypeName" resultType="string">
+        SELECT name FROM app.account_type WHERE id = #{id}
+    </select>
+
+    <select id="findEmployeeName" resultType="string">
+        SELECT full_name FROM app.employee WHERE id = #{id}
+    </select>
+</mapper>

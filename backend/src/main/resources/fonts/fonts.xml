@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Họ font của báo cáo PDF (spec báo cáo mục 7): Be Vietnam Pro bản thường và đậm, lấy từ kho google/fonts,
+     giấy phép SIL Open Font License 1.1 (OFL.txt cùng thư mục). Identity-H và pdfEmbedded: PDF mang theo font, nên
+     chữ có dấu hiện đúng cả trên máy không cài font này. -->
+<fontFamilies>
+
+	<fontFamily name="Be Vietnam Pro">
+		<normal>
+			<ttf>fonts/BeVietnamPro-Regular.ttf</ttf>
+		</normal>
+		<bold>
+			<ttf>fonts/BeVietnamPro-Bold.ttf</ttf>
+		</bold>
+		<pdfEncoding>Identity-H</pdfEncoding>
+		<pdfEmbedded>true</pdfEmbedded>
+	</fontFamily>
+
+</fontFamilies>
