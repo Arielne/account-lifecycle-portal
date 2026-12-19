@@ -69,6 +69,11 @@ function CreateTicketStub() {
   return <p>Đã sang {`${location.pathname}${location.search}`}</p>
 }
 
+/** Chữ ở ô giá trị kế bên nhãn trong Descriptions có viền: nhãn là th, giá trị là td ngay sau. */
+function fieldText(label: string): string | null | undefined {
+  return screen.getByText(label).closest('th')?.nextElementSibling?.textContent
+}
+
 function renderPage(accountItem: AccountItem, roles: AppRole[], history: AccountStatusHistoryItem[] = []) {
   vi.mocked(fetchAccount).mockResolvedValue(accountItem)
   vi.mocked(fetchStatusHistory).mockResolvedValue(history)
@@ -162,6 +167,32 @@ describe('AccountDetailPage', () => {
     expect(await screen.findByText('Chưa mở — phiếu PYC-2026-0420 đang chờ duyệt')).toBeInTheDocument()
     expect(screen.queryByText(/Tài khoản đang có phiếu/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Đóng tài khoản' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['Chờ mở', account({ status: 'PENDING_OPEN', openedAt: null, lastTransactionAt: '2026-12-19' })],
+    [
+      'Đã đóng vì hủy phiếu mở',
+      account({ status: 'CLOSED', openedAt: null, closedAt: '2026-12-20', lastTransactionAt: '2026-12-19' }),
+    ],
+  ])('Tài khoản chưa từng mở (%s): Ngày mở và Giao dịch gần nhất đều hiện "—"', async (_kind, accountItem) => {
+    // Chuẩn bị, chạy: API vẫn trả ngày giao dịch tạm (ngày tạo phiếu) vì cột này bắt buộc có giá trị
+    renderPage(accountItem, ['MAKER'])
+
+    // Kiểm tra kết quả
+    await screen.findByText('Giao dịch gần nhất')
+    expect(fieldText('Ngày mở')).toBe('—')
+    expect(fieldText('Giao dịch gần nhất')).toBe('—')
+  })
+
+  it('Tài khoản đã mở: Ngày mở và Giao dịch gần nhất hiện ngày API trả về', async () => {
+    // Chuẩn bị, chạy
+    renderPage(account({}), ['MAKER'])
+
+    // Kiểm tra kết quả
+    await screen.findByText('Giao dịch gần nhất')
+    expect(fieldText('Ngày mở')).toBe('10/01/2024')
+    expect(fieldText('Giao dịch gần nhất')).toBe('01/10/2026')
   })
 
   it('Test 30: Mở bởi, Duyệt mở bởi lấy từ API; Lịch sử phiếu gọi API phiếu theo tài khoản, số phiếu ở tiêu đề', async () => {

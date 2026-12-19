@@ -127,7 +127,7 @@ Tab Tài khoản của chi tiết khách hàng gọi `GET /api/accounts?customer
 - Nút hiện cho Giao dịch viên của mọi chi nhánh, vì xem tài khoản được mọi chi nhánh và phiếu thuộc chi nhánh của người tạo (QT-04).
 - Có phiếu đang mở: Alert "Tài khoản đang có phiếu <mã> chờ duyệt" (hoặc "bị từ chối, cần sửa hoặc hủy") và khóa mọi nút (QT-03). Tài khoản Chờ mở luôn có phiếu Mở tài khoản đang mở, đã có dòng riêng ở bảng trên nên không hiện thêm Alert. Khóa nút chỉ để giao diện rõ ràng; API tạo phiếu sau này kiểm lại QT-03, và database còn index chặn thêm một lớp.
 - Kiểm soát viên không có nút; dòng "Chỉ giao dịch viên tạo được phiếu thay đổi trạng thái."
-- Descriptions 2 cột: Số tài khoản, Loại tài khoản, Chủ tài khoản (link sang chi tiết khách hàng; PR tài khoản hiện chữ thường, PR khách hàng mới đổi thành link, vì trước đó route chi tiết khách hàng chưa có và link sẽ ra trang 404), Số CCCD (đã che), Chi nhánh mở, Trạng thái, Ngày mở, Giao dịch gần nhất, Mở bởi, Duyệt mở bởi. Hai ô cuối hiện "—" cho tới khi có module phiếu (C3).
+- Descriptions 2 cột: Số tài khoản, Loại tài khoản, Chủ tài khoản (link sang chi tiết khách hàng; PR tài khoản hiện chữ thường, PR khách hàng mới đổi thành link, vì trước đó route chi tiết khách hàng chưa có và link sẽ ra trang 404), Số CCCD (đã che), Chi nhánh mở, Trạng thái, Ngày mở, Giao dịch gần nhất, Mở bởi, Duyệt mở bởi. Hai ô cuối hiện "—" cho tới khi có module phiếu (C3). Tài khoản chưa từng mở (Chờ mở, hoặc Đã đóng vì hủy phiếu mở) thì Ngày mở và Giao dịch gần nhất đều hiện "—": tài khoản chưa có giao dịch nào, ngày giao dịch lúc này chỉ là giá trị tạm (spec phiếu mục 5).
 - Lịch sử phiếu, Vòng đời tài khoản: khung và trạng thái rỗng (C3).
 
 ## 6. Database
@@ -168,7 +168,7 @@ Backend, test chậm (`*IT`, Testcontainers):
 Frontend (Vitest + React Testing Library):
 
 12. Màn Khách hàng: đổi chế độ tìm thì xóa ô; CCCD chưa đủ 12 số báo lỗi, không gọi API; bảng hiện Tag trạng thái.
-13. Chi tiết tài khoản: nút đúng theo trạng thái; có phiếu đang mở thì khóa nút và hiện Alert; Kiểm soát viên không thấy nút.
+13. Chi tiết tài khoản: nút đúng theo trạng thái; có phiếu đang mở thì khóa nút và hiện Alert; Kiểm soát viên không thấy nút; tài khoản chưa từng mở thì Ngày mở và Giao dịch gần nhất hiện "—".
 14. Màn Tài khoản đọc bộ lọc từ URL: `?trang-thai=DORMANT` thì Select đã chọn Ngủ đông và gọi API đúng tham số; đổi bộ lọc khi đang ở trang 3 thì về trang 1; trạng thái lạ trên URL bị bỏ qua.
 
 ## 8. Nhánh và Pull Request
