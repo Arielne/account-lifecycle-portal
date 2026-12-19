@@ -133,7 +133,7 @@ function contentItems(ticket: TicketDetail) {
 function History({ ticket }: { ticket: TicketDetail }) {
   const items = ticket.history.map((entry, index) => ({
     key: `${entry.createdAt}-${index}`,
-    children: (
+    content: (
       <Flex vertical>
         <Typography.Text type="secondary">{formatDateTime(entry.createdAt)}</Typography.Text>
         <Typography.Text>
@@ -146,7 +146,7 @@ function History({ ticket }: { ticket: TicketDetail }) {
   if (ticket.status === 'PENDING_APPROVAL') {
     items.unshift({
       key: 'current',
-      children: (
+      content: (
         <Flex vertical>
           <Typography.Text type="secondary">Hiện tại</Typography.Text>
           <Typography.Text>Chờ kiểm soát viên duyệt</Typography.Text>

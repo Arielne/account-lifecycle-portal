@@ -31,7 +31,7 @@ function AccountLifecycle({ accountId }: { accountId: number }) {
         return {
           key: item.id,
           color,
-          children: (
+          content: (
             <Flex vertical gap={2}>
               <Typography.Text type="secondary">{formatDateTime(item.changedAt)}</Typography.Text>
               <Flex wrap align="center" gap={8}>
