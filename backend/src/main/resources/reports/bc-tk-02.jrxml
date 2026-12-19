@@ -2,7 +2,8 @@
 <!-- Mẫu BC-TK-02, báo cáo Tài khoản ngủ đông (spec báo cáo mục 5.2, 6.2). Bố cục theo bản thiết kế 3.14 của mẫu
      BC-TK-01, không chia nhóm; "Ngủ đông từ" trống khi tài khoản không có dòng lịch sử chuyển Ngủ đông. -->
 <jasperReport name="bc-tk-02" pageWidth="595" pageHeight="842" whenNoDataType="AllSectionsNoDetail"
-		columnWidth="529" leftMargin="33" rightMargin="33" topMargin="30" bottomMargin="24">
+		columnWidth="529" leftMargin="33" rightMargin="33" topMargin="30" bottomMargin="24"
+		summaryWithPageHeaderAndFooter="true">
 	<template><![CDATA["reports/styles.jrtx"]]></template>
 	<parameter name="maMau" class="java.lang.String"/>
 	<parameter name="xuatLuc" class="java.lang.String"/>
@@ -57,53 +58,53 @@
 		</element>
 	</title>
 	<columnHeader height="30">
-		<element kind="staticText" x="0" y="0" width="28" height="30" style="ColumnHeaderNumber">
+		<element kind="staticText" x="0" y="0" width="36" height="30" style="ColumnHeaderNumber">
 			<text><![CDATA[STT]]></text>
 		</element>
-		<element kind="staticText" x="28" y="0" width="72" height="30" style="ColumnHeader">
+		<element kind="staticText" x="36" y="0" width="72" height="30" style="ColumnHeader">
 			<text><![CDATA[Số tài khoản]]></text>
 		</element>
-		<element kind="staticText" x="100" y="0" width="112" height="30" style="ColumnHeader">
+		<element kind="staticText" x="108" y="0" width="100" height="30" style="ColumnHeader">
 			<text><![CDATA[Chủ tài khoản]]></text>
 		</element>
-		<element kind="staticText" x="212" y="0" width="110" height="30" style="ColumnHeader">
+		<element kind="staticText" x="208" y="0" width="98" height="30" style="ColumnHeader">
 			<text><![CDATA[Loại tài khoản]]></text>
 		</element>
-		<element kind="staticText" x="322" y="0" width="85" height="30" style="ColumnHeader">
+		<element kind="staticText" x="306" y="0" width="79" height="30" style="ColumnHeader">
 			<text><![CDATA[Chi nhánh]]></text>
 		</element>
-		<element kind="staticText" x="407" y="0" width="61" height="30" style="ColumnHeader">
+		<element kind="staticText" x="385" y="0" width="72" height="30" style="ColumnHeader">
 			<text><![CDATA[Giao dịch gần nhất]]></text>
 		</element>
-		<element kind="staticText" x="468" y="0" width="61" height="30" style="ColumnHeader">
+		<element kind="staticText" x="457" y="0" width="72" height="30" style="ColumnHeader">
 			<text><![CDATA[Ngủ đông từ]]></text>
 		</element>
 	</columnHeader>
 	<detail>
 		<band height="19">
-			<element kind="textField" x="0" y="0" width="28" height="19"
+			<element kind="textField" x="0" y="0" width="36" height="19"
 					stretchType="ContainerHeight" style="CellNumber">
 				<expression><![CDATA[$V{REPORT_COUNT}]]></expression>
 			</element>
-			<element kind="textField" x="28" y="0" width="72" height="19" stretchType="ContainerHeight" style="Cell">
+			<element kind="textField" x="36" y="0" width="72" height="19" stretchType="ContainerHeight" style="Cell">
 				<expression><![CDATA[$F{accountNumber}]]></expression>
 			</element>
-			<element kind="textField" x="100" y="0" width="112" height="19"
+			<element kind="textField" x="108" y="0" width="100" height="19"
 					stretchType="ContainerHeight" textAdjust="StretchHeight" style="Cell">
 				<expression><![CDATA[$F{customerName}]]></expression>
 			</element>
-			<element kind="textField" x="212" y="0" width="110" height="19"
+			<element kind="textField" x="208" y="0" width="98" height="19"
 					stretchType="ContainerHeight" textAdjust="StretchHeight" style="Cell">
 				<expression><![CDATA[$F{accountTypeName}]]></expression>
 			</element>
-			<element kind="textField" x="322" y="0" width="85" height="19"
+			<element kind="textField" x="306" y="0" width="79" height="19"
 					stretchType="ContainerHeight" textAdjust="StretchHeight" style="Cell">
 				<expression><![CDATA[$F{branchName}]]></expression>
 			</element>
-			<element kind="textField" x="407" y="0" width="61" height="19" stretchType="ContainerHeight" style="Cell">
+			<element kind="textField" x="385" y="0" width="72" height="19" stretchType="ContainerHeight" style="Cell">
 				<expression><![CDATA[$F{lastTransactionAtText}]]></expression>
 			</element>
-			<element kind="textField" x="468" y="0" width="61" height="19"
+			<element kind="textField" x="457" y="0" width="72" height="19"
 					stretchType="ContainerHeight" blankWhenNull="true" style="Cell">
 				<expression><![CDATA[$F{dormantSinceText}]]></expression>
 			</element>

@@ -18,12 +18,14 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Xem trước và xuất 3 báo cáo (CN-19, spec báo cáo mục 5, 6). Module chỉ đọc: không gọi Service của module nghiệp vụ
  * nào, chỉ auth (người xuất) và common. Xuất: đếm trước, quá giới hạn của định dạng thì 400 và không đọc dữ liệu; đọc
  * mọi dòng, tạo file trong bộ nhớ, trả về trong cùng request (không chạy nền). Mỗi lần xuất xong ghi 1 dòng audit
- * EXPORT (mục 9); xuất bị 400 không ghi vì AuditAspect chỉ ghi khi method chạy xong.
+ * EXPORT (mục 9); xuất bị 400 không ghi vì AuditAspect chỉ ghi khi method chạy xong. Hàm xuất phải có @Transactional:
+ * AuditLogService chỉ ghi dòng audit trong một transaction đang mở.
  */
 @Service
 @RequiredArgsConstructor
@@ -76,6 +78,7 @@ public class ReportService {
         return new ReportPreview<>(findAccounts(filter, PREVIEW_ROWS), countAccounts(filter));
     }
 
+    @Transactional
     @Audited(action = "EXPORT", objectType = "REPORT")
     public ReportFile exportAccounts(AccountReportFilter filter, ReportFormat format) {
         Instant exportedAt = Instant.now();
@@ -106,6 +109,7 @@ public class ReportService {
         return new ReportPreview<>(findDormantAccounts(filter, PREVIEW_ROWS), countDormantAccounts(filter));
     }
 
+    @Transactional
     @Audited(action = "EXPORT", objectType = "REPORT")
     public ReportFile exportDormantAccounts(DormantReportFilter filter, ReportFormat format) {
         Instant exportedAt = Instant.now();
@@ -136,6 +140,7 @@ public class ReportService {
         return new ReportPreview<>(findApprovedTickets(filter, PREVIEW_ROWS), countApprovedTickets(filter));
     }
 
+    @Transactional
     @Audited(action = "EXPORT", objectType = "REPORT")
     public ReportFile exportApprovedTickets(ApprovedTicketReportFilter filter, ReportFormat format) {
         Instant exportedAt = Instant.now();

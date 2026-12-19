@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,10 +42,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -52,7 +55,8 @@ import org.springframework.transaction.annotation.Transactional;
  * (có dữ liệu mẫu), gọi API qua MockMvc, đọc lại file Excel bằng POI và file PDF bằng OpenPDF. Mỗi test tự thêm chi
  * nhánh, loại tài khoản, nhân viên, khách, tài khoản, phiếu bằng JdbcTemplate (dữ liệu giả: CCCD 0998..., số tài khoản
  * 10293..., 10294..., QT-12) và lọc theo chi nhánh hoặc người duyệt của riêng test, nên không lẫn với dữ liệu mẫu.
- * Chạy trong 1 transaction được hoàn lại sau test. Cùng cấu hình container với DashboardIT nên Spring dùng lại context.
+ * Chạy trong 1 transaction được hoàn lại sau test, trừ test xuất ngoài transaction (tự xóa dữ liệu ở @AfterEach). Cùng
+ * cấu hình container với DashboardIT nên Spring dùng lại context.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -88,6 +92,21 @@ class ReportIT {
         makerId = createEmployee(makerKeycloakId, "Giao Dịch Viên Báo Cáo", branchId);
         checkerKeycloakId = UUID.randomUUID().toString();
         checkerId = createEmployee(checkerKeycloakId, "Kiểm Soát Viên Báo Cáo " + SEQUENCE.incrementAndGet(), branchId);
+    }
+
+    /**
+     * Test chạy ngoài transaction của test đã commit thật dữ liệu của @BeforeEach và dòng audit: xóa theo thứ tự khóa
+     * ngoại. Test chạy trong transaction thì Spring tự hoàn lại nên bỏ qua.
+     */
+    @AfterEach
+    void deleteCommittedData() {
+        if (TestTransaction.isActive()) {
+            return;
+        }
+        jdbcTemplate.update("DELETE FROM app.audit_log WHERE employee_id IN (?, ?)", makerId, checkerId);
+        jdbcTemplate.update("DELETE FROM app.employee WHERE id IN (?, ?)", makerId, checkerId);
+        jdbcTemplate.update("DELETE FROM app.account_type WHERE id = ?", accountTypeId);
+        jdbcTemplate.update("DELETE FROM app.branch WHERE id = ?", branchId);
     }
 
     @Test
@@ -301,6 +320,34 @@ class ReportIT {
                 branchId);
         assertEquals("Danh sách tài khoản · Excel · 2.001 dòng · " + branchName.substring("Chi nhánh ".length()),
                 audit.get("description"));
+    }
+
+    /**
+     * Test này không chạy trong transaction của test (NOT_SUPPORTED), như khi chạy thật: hàm xuất phải tự mở
+     * transaction thì mới ghi được dòng audit. Các test khác chạy trong transaction của test nên không thấy lỗi này.
+     */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("Test 13: ngoài transaction của test, cả 3 báo cáo xuất được PDF và mỗi lần thêm 1 dòng audit EXPORT")
+    void exportsOutsideTestTransactionWriteAuditRows() throws Exception {
+        // Chuẩn bị: chi nhánh, người duyệt của test chưa có tài khoản, phiếu nào nên 3 file chỉ có dòng tổng
+        String branchFilter = "{\"branchId\": " + branchId + "}";
+        String reviewedFilter = "{\"reviewedFrom\": \"2026-10-01\", \"reviewedTo\": \"2026-10-19\", \"reviewerId\": "
+                + checkerId + "}";
+
+        // Chạy
+        List<byte[]> files = List.of(
+                export("accounts", branchFilter, "PDF").getResponse().getContentAsByteArray(),
+                export("dormant-accounts", branchFilter, "PDF").getResponse().getContentAsByteArray(),
+                export("approved-tickets", reviewedFilter, "PDF").getResponse().getContentAsByteArray());
+
+        // Kiểm tra kết quả
+        for (byte[] file : files) {
+            assertEquals("%PDF", new String(file, 0, 4, StandardCharsets.US_ASCII));
+        }
+        assertEquals(List.of("BC-TK-01", "BC-TK-02", "BC-PYC-01"), jdbcTemplate.queryForList("SELECT object_id"
+                + " FROM app.audit_log WHERE employee_id = ? AND action = 'EXPORT' AND object_type = 'REPORT'"
+                + " ORDER BY id", String.class, makerId));
     }
 
     private MvcResult preview(String report, String filter) throws Exception {
