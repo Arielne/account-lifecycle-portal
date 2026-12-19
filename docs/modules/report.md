@@ -115,6 +115,8 @@ Xem chi nhánh nào cũng được (QT-04: xem tài khoản và phiếu được
 - Mỗi báo cáo 1 file `.jrxml` (định dạng của JasperReports 7). Kiểu chữ, màu dùng chung file `styles.jrtx`; phần đầu và chân trang giống nhau ở 3 file (chép lại, vì ngắn).
 - Theo 3.14: khổ A4 dọc; dải tiêu đề chỉ ở trang 1 ("NGÂN HÀNG DEMO", "Admin Portal · dữ liệu giả lập", bên phải "Mẫu: BC-TK-01" và "Xuất lúc"); tên báo cáo và dòng phụ ("Nhóm theo trạng thái"); khung tham số lọc (`$P{chiNhanh}`, `$P{trangThai}`, `$P{tuNgay}`, `$P{denNgay}`); dòng tiêu đề cột lặp ở mọi trang; đầu nhóm; dòng tổng ở trang cuối.
 - Chân trang: "Người xuất: <họ tên> · <role> · <chi nhánh>" và "Trang 1 / 27" (tổng số trang tính lúc in xong, `evaluationTime="Report"`). Trang chưa phải trang cuối có thêm "Còn tiếp ở trang sau…": đặt trong `pageFooter`, còn `lastPageFooter` không có câu này.
+- Dòng tổng không vừa trang dữ liệu cuối thì sang trang mới; trang đó vẫn có chân trang (`summaryWithPageHeaderAndFooter="true"`), trang trước có "Còn tiếp ở trang sau…".
+- Độ rộng cột đo theo Be Vietnam Pro 9pt (chữ số rộng hẹp khác nhau), vừa giá trị dài nhất trên 1 dòng: STT "2000", số tài khoản 10 chữ số, CCCD đã che, ngày `dd/mm/yyyy`, mã phiếu `PYC-2026-9999`. Các ô này không xuống dòng, trừ Tài khoản của BC-PYC-01 (phiếu lô ghi "Theo lô · 186 tài khoản"). Duyệt lúc xuống dòng ở dấu cách (ngày trên, giờ dưới); cột tên, loại, chi nhánh được xuống dòng.
 - Dòng tổng cuối báo cáo tính sẵn ở Java rồi truyền vào làm tham số.
 - Dữ liệu truyền bằng `JRBeanCollectionDataSource` gồm các lớp có getter (Lombok `@Getter`): nguồn dữ liệu bean của Jasper đọc trường theo getter.
 - 3 mẫu biên dịch 1 lần lúc khởi động, giữ trong bộ nhớ (RT3); mẫu hỏng thì app không khởi động được.
@@ -177,8 +179,8 @@ Backend, test chậm (`*IT`, Testcontainers Postgres có dữ liệu mẫu):
 9. Phiếu đã duyệt: có phiếu Đã duyệt và Hoàn tất, không có phiếu Chờ duyệt, Bị từ chối, Đã hủy; lọc người duyệt, loại phiếu (kể cả phiếu lô); khoảng ngày theo giờ Việt Nam ở 2 đầu.
 10. Xem trước trả 5 dòng và đúng tổng số dòng.
 11. Khởi động app biên dịch đủ 3 mẫu (bắt lỗi mẫu và lỗi lệch bản thư viện, RT2).
-12. Xuất PDF 60 dòng: file bắt đầu bằng `%PDF`; đọc lại bằng OpenPDF thấy font Be Vietnam Pro được nhúng, có chữ "Hoạt động", "Trang 1 / 2"; xuất Excel đọc lại bằng POI thấy đủ dòng.
-13. Mỗi lần xuất thêm đúng 1 dòng audit `EXPORT`, `REPORT`; xem trước và xuất bị 400 không thêm dòng nào.
+12. Xuất PDF 60 dòng: file bắt đầu bằng `%PDF`; đọc lại bằng OpenPDF thấy font Be Vietnam Pro được nhúng, có chữ "Hoạt động", "Trang 1 / 2"; xuất Excel đọc lại bằng POI thấy đủ dòng. Thêm test nhanh vẽ thẳng 3 mẫu: giá trị rộng nhất (chữ số 0 và 4, mã phiếu, STT 2000) đọc lại còn nguyên; dòng tổng sang trang riêng vẫn có chân trang.
+13. Mỗi lần xuất thêm đúng 1 dòng audit `EXPORT`, `REPORT`; xem trước và xuất bị 400 không thêm dòng nào. Cả 3 báo cáo xuất được khi chạy ngoài transaction của test, như khi chạy thật.
 
 Frontend (Vitest + React Testing Library):
 
@@ -232,6 +234,6 @@ Làm theo file này. Điểm khác file chức năng (5) đã sửa ở `docs/01
 1. Bản thiết kế 3.14 che CCCD dạng `079******214`; file này che theo QT-05 (`0790****1234`), giống mọi màn khác.
 2. Bản thiết kế 3.12, 3.14 còn ghi "(Angular)" ở tên bảng vẽ: làm bằng React theo quyết định 11/12/2026.
 3. Bản thiết kế 3.12 có Tabs Import, Export trong trang: bỏ, menu đã có 2 mục.
-4. Bản thiết kế 3.14 dùng thêm JetBrains Mono: theo R5.
+4. Bản thiết kế 3.14 dùng thêm JetBrains Mono: theo R5; độ rộng cột của 3 mẫu đo theo Be Vietnam Pro (mục 6.2).
 5. CN-19 chưa có giới hạn số dòng của Excel: theo R1.
 6. Bản thiết kế chỉ vẽ mẫu PDF cho Danh sách tài khoản: 2 mẫu còn lại theo R4.

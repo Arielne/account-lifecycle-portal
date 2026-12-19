@@ -3,7 +3,8 @@
      trang 1; tiêu đề cột lặp mỗi trang; đầu mỗi nhóm có số tài khoản của nhóm; dòng tổng cuối báo cáo tính sẵn ở Java.
      Phần đầu và chân trang chép giống bc-tk-02, bc-pyc-01. -->
 <jasperReport name="bc-tk-01" pageWidth="595" pageHeight="842" whenNoDataType="AllSectionsNoDetail"
-		columnWidth="529" leftMargin="33" rightMargin="33" topMargin="30" bottomMargin="24">
+		columnWidth="529" leftMargin="33" rightMargin="33" topMargin="30" bottomMargin="24"
+		summaryWithPageHeaderAndFooter="true">
 	<template><![CDATA["reports/styles.jrtx"]]></template>
 	<parameter name="maMau" class="java.lang.String"/>
 	<parameter name="xuatLuc" class="java.lang.String"/>
@@ -77,47 +78,47 @@
 		</element>
 	</title>
 	<columnHeader height="21">
-		<element kind="staticText" x="0" y="0" width="33" height="21" style="ColumnHeaderNumber">
+		<element kind="staticText" x="0" y="0" width="36" height="21" style="ColumnHeaderNumber">
 			<text><![CDATA[STT]]></text>
 		</element>
-		<element kind="staticText" x="33" y="0" width="86" height="21" style="ColumnHeader">
+		<element kind="staticText" x="36" y="0" width="77" height="21" style="ColumnHeader">
 			<text><![CDATA[Số tài khoản]]></text>
 		</element>
-		<element kind="staticText" x="119" y="0" width="142" height="21" style="ColumnHeader">
+		<element kind="staticText" x="113" y="0" width="142" height="21" style="ColumnHeader">
 			<text><![CDATA[Chủ tài khoản]]></text>
 		</element>
-		<element kind="staticText" x="261" y="0" width="88" height="21" style="ColumnHeader">
+		<element kind="staticText" x="255" y="0" width="88" height="21" style="ColumnHeader">
 			<text><![CDATA[CCCD]]></text>
 		</element>
-		<element kind="staticText" x="349" y="0" width="114" height="21" style="ColumnHeader">
+		<element kind="staticText" x="343" y="0" width="114" height="21" style="ColumnHeader">
 			<text><![CDATA[Loại tài khoản]]></text>
 		</element>
-		<element kind="staticText" x="463" y="0" width="66" height="21" style="ColumnHeader">
+		<element kind="staticText" x="457" y="0" width="72" height="21" style="ColumnHeader">
 			<text><![CDATA[Ngày mở]]></text>
 		</element>
 	</columnHeader>
 	<detail>
 		<band height="19">
-			<element kind="textField" x="0" y="0" width="33" height="19"
+			<element kind="textField" x="0" y="0" width="36" height="19"
 					stretchType="ContainerHeight" style="CellNumber">
 				<expression><![CDATA[$V{REPORT_COUNT}]]></expression>
 			</element>
-			<element kind="textField" x="33" y="0" width="86" height="19" stretchType="ContainerHeight" style="Cell">
+			<element kind="textField" x="36" y="0" width="77" height="19" stretchType="ContainerHeight" style="Cell">
 				<expression><![CDATA[$F{accountNumber}]]></expression>
 			</element>
-			<element kind="textField" x="119" y="0" width="142" height="19"
+			<element kind="textField" x="113" y="0" width="142" height="19"
 					stretchType="ContainerHeight" textAdjust="StretchHeight" style="Cell">
 				<expression><![CDATA[$F{customerName}]]></expression>
 			</element>
-			<element kind="textField" x="261" y="0" width="88" height="19"
+			<element kind="textField" x="255" y="0" width="88" height="19"
 					stretchType="ContainerHeight" blankWhenNull="true" style="Cell">
 				<expression><![CDATA[$F{cccd}]]></expression>
 			</element>
-			<element kind="textField" x="349" y="0" width="114" height="19"
+			<element kind="textField" x="343" y="0" width="114" height="19"
 					stretchType="ContainerHeight" textAdjust="StretchHeight" style="Cell">
 				<expression><![CDATA[$F{accountTypeName}]]></expression>
 			</element>
-			<element kind="textField" x="463" y="0" width="66" height="19" stretchType="ContainerHeight" style="Cell">
+			<element kind="textField" x="457" y="0" width="72" height="19" stretchType="ContainerHeight" style="Cell">
 				<expression><![CDATA[$F{openedAtText}]]></expression>
 			</element>
 		</band>
