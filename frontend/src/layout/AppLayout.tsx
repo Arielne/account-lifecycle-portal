@@ -49,7 +49,7 @@ function AppLayout() {
         />
       </Layout.Sider>
       <Layout>
-        <Layout.Header>
+        <Layout.Header className={styles.header}>
           <AppHeader />
         </Layout.Header>
         <Layout.Content className={styles.content}>

@@ -26,7 +26,7 @@ function AppHeader() {
   }
 
   return (
-    <Flex justify="flex-end" align="center" gap="small">
+    <Flex wrap justify="flex-end" align="center" gap="small">
       <Typography.Text strong>{currentUser.fullName}</Typography.Text>
       {currentUser.branch !== null && <Typography.Text type="secondary">{currentUser.branch.name}</Typography.Text>}
       {currentUser.roles.map((role) => (

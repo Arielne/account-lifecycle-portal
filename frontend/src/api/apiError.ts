@@ -20,6 +20,15 @@ export interface ApiErrorResponse {
 
 const SYSTEM_ERROR_MESSAGE = 'Lỗi hệ thống. Vui lòng thử lại sau.'
 
+/**
+ * Hàm retry cho useQuery: lỗi 4xx (không có, không được xem...) gọi lại vẫn lỗi nên báo ngay; mất mạng hay lỗi 5xx
+ * thì thử lại tối đa 3 lần như mặc định của TanStack Query.
+ */
+export function retryUnlessClientError(failureCount: number, error: Error): boolean {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined
+  return failureCount < 3 && (status === undefined || status >= 500)
+}
+
 /** Thân lỗi dạng chung; null khi lỗi không đến từ backend (mất mạng, backend tắt...). */
 export function readApiError(error: unknown): ApiErrorResponse | null {
   if (axios.isAxiosError<ApiErrorResponse>(error) && error.response?.data?.message) {

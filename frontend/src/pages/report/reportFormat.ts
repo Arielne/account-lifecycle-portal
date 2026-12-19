@@ -55,9 +55,18 @@ export function reviewerLabel(reviewer: ReportReviewer): string {
   return reviewer.branchName === null ? reviewer.fullName : `${reviewer.fullName} · ${reviewer.branchName}`
 }
 
-/** "5 dòng đầu · ước tính 724 dòng"; chưa có số đếm thì chỉ "5 dòng đầu". */
+/**
+ * "5 dòng đầu · ước tính 724 dòng"; chưa có số đếm thì chỉ "5 dòng đầu". Từ 5 dòng trở xuống thì bảng đã đủ mọi dòng
+ * nên chỉ "Ước tính 4 dòng"; không có dòng nào thì "Không có dòng nào".
+ */
 export function previewCaption(total: number | undefined): string {
-  return total === undefined ? '5 dòng đầu' : `5 dòng đầu · ước tính ${formatNumber(total)} dòng`
+  if (total === undefined) {
+    return '5 dòng đầu'
+  }
+  if (total === 0) {
+    return 'Không có dòng nào'
+  }
+  return total <= 5 ? `Ước tính ${formatNumber(total)} dòng` : `5 dòng đầu · ước tính ${formatNumber(total)} dòng`
 }
 
 /** Ngày của DatePicker → "2026-10-19", dạng backend nhận. */

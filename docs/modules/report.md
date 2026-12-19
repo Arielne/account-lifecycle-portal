@@ -137,7 +137,7 @@ Xem chi nhánh nào cũng được (QT-04: xem tài khoản và phiếu được
   - Tài khoản ngủ đông: Chi nhánh, Loại tài khoản, Chuyển ngủ đông trong khoảng.
   - Phiếu đã duyệt: Duyệt trong khoảng (bắt buộc, mặc định 30 ngày gần nhất), Loại phiếu, Người duyệt.
 - Định dạng: Excel (.xlsx) | PDF, kèm chữ "PDF tối đa 2.000 dòng; nhiều hơn thì chọn Excel."
-- Xem trước: bảng 5 dòng đầu và "Ước tính N dòng"; tự tải lại khi đổi bộ lọc, đợi 0,4 giây sau lần đổi cuối (R6); Form chưa hợp lệ thì chưa gọi.
+- Xem trước: bảng 5 dòng đầu và "5 dòng đầu · ước tính N dòng" (từ 5 dòng trở xuống chỉ "Ước tính N dòng", 0 dòng thì "Không có dòng nào"); tự tải lại khi đổi bộ lọc, đợi 0,4 giây sau lần đổi cuối (R6); Form chưa hợp lệ thì chưa gọi.
 - Chọn PDF mà số dòng trên 2.000: nút Xuất khóa, Alert nhắc chọn Excel. Quá 50.000 dòng thì khóa cả Excel.
 - Nút "Xuất báo cáo": đang chạy thì quay vòng, chữ "Đang tạo file…"; xong thì lưu file bằng link tạm từ blob, `message.success` "Đã tải <tên file>". Lỗi: đọc blob lỗi ra JSON để hiện `message` của backend.
 - Chữ nhỏ cuối thẻ: "Mỗi lần xuất ghi 1 dòng vào Audit log."
@@ -184,7 +184,7 @@ Backend, test chậm (`*IT`, Testcontainers Postgres có dữ liệu mẫu):
 
 Frontend (Vitest + React Testing Library):
 
-14. Đổi loại báo cáo thì đổi Form lọc; Phiếu đã duyệt thiếu khoảng ngày thì không gọi xem trước; chọn PDF khi trên 2.000 dòng thì nút Xuất khóa kèm cảnh báo; xuất thì nút hiện "Đang tạo file…", xong hiện tên file; lỗi hiện câu của backend.
+14. Đổi loại báo cáo thì đổi Form lọc; Phiếu đã duyệt thiếu khoảng ngày thì không gọi xem trước; từ 5 dòng trở xuống thì không ghi "5 dòng đầu"; chọn PDF khi trên 2.000 dòng thì nút Xuất khóa kèm cảnh báo; xuất thì nút hiện "Đang tạo file…", xong hiện tên file; lỗi hiện câu của backend.
 
 Kiểm tay:
 

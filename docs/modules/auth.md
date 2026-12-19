@@ -176,7 +176,7 @@ Không làm ở phần đăng nhập (A1). Phần quản trị làm cùng thao t
 ### Layout (màn 2.1, `docs/design/Layout.dc.html`)
 
 - Sider rộng 232, Menu nền tối; trên cùng là "Ngân hàng Demo" và "Admin Portal".
-- Header: họ tên, tên chi nhánh, một Tag cho mỗi role, nút Đăng xuất. Người chưa gán chi nhánh (Admin) thì không hiện phần chi nhánh.
+- Header: họ tên, tên chi nhánh, một Tag cho mỗi role, nút Đăng xuất. Người chưa gán chi nhánh (Admin) thì không hiện phần chi nhánh. Khung hẹp không đủ 1 hàng thì các mục xuống dòng, header cao theo nội dung (ít nhất 64px), không đè tiêu đề trang.
 - Content padding 24, nền `colorBgLayout`. Màu lấy từ `theme/theme.ts` đã có, không viết CSS đè class của AntD.
 - Đăng xuất: gọi `POST /logout`, rồi chuyển trình duyệt tới `logoutUrl` nhận được.
 

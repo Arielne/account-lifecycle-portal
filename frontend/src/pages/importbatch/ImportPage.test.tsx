@@ -1,6 +1,7 @@
 // Test 20 của spec import: màn Import Excel (mục 10.2). Trình duyệt chặn trước file sai đuôi, quá 5 MB; tải lên thì mã
 // lô vào URL và màn hỏi lại tới khi kiểm tra xong; mở lại đường dẫn ?lo= vẫn thấy lô; không có dòng hợp lệ thì khóa nút
-// Gửi; Gửi bị 409 thì báo và tải lại; lô FAILED báo lý do. vi.mock thay các hàm gọi API bằng hàm giả.
+// Gửi; Gửi bị 409 thì báo và tải lại; lô FAILED báo lý do; lô không có thì báo ngay, không gọi lại. vi.mock thay các
+// hàm gọi API bằng hàm giả.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -97,9 +98,9 @@ function LocationProbe() {
   return <div>{`${location.pathname}${location.search}`}</div>
 }
 
-function renderAt(path: string) {
+function renderAt(path: string, queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <AntApp>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
@@ -225,6 +226,20 @@ describe('ImportPage', () => {
     expect(screen.getByText('200 dòng dữ liệu')).toBeInTheDocument()
     expect(screen.queryByText('Kéo thả file Excel vào đây hoặc bấm để chọn')).not.toBeInTheDocument()
     expect(fetchImportBatch).toHaveBeenCalledWith(5)
+  })
+
+  it('Mở ?lo= của lô không có (404): báo câu của backend ngay, không gọi lại', async () => {
+    // Chuẩn bị: QueryClient mặc định như app thật (thử lại 3 lần), bỏ thời gian chờ giữa các lần cho test nhanh
+    vi.mocked(fetchImportBatch).mockRejectedValue(apiError(404, 'Không tìm thấy lô import'))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+
+    // Chạy
+    renderAt('/bao-cao/import?lo=999', queryClient)
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Không tìm thấy lô import')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Chọn file khác' })).toBeInTheDocument()
+    expect(fetchImportBatch).toHaveBeenCalledTimes(1)
   })
 
   it('Gửi thành công: gửi kèm Đơn vị đề nghị; báo mã phiếu lô và link Xem phiếu', async () => {
