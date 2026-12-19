@@ -26,7 +26,7 @@ import type { TableColumnsType } from 'antd'
 import { DownloadOutlined, FileExcelOutlined, InboxOutlined } from '@ant-design/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { readApiError, retryUnlessClientError, showApiError } from '../../api/apiError.ts'
+import { readApiError, showApiError } from '../../api/apiError.ts'
 import CodeText from '../../components/CodeText.tsx'
 import { saveFile } from '../../components/fileSave.ts'
 import PageHeading from '../../components/PageHeading.tsx'
@@ -87,8 +87,6 @@ function ImportPage() {
     queryKey: [IMPORT_BATCH_QUERY_KEY, batchId],
     queryFn: () => fetchImportBatch(batchId as number),
     enabled: batchId !== null,
-    // Lô không có hoặc không được xem (404, 403) thì báo ngay, không thử lại 3 lần.
-    retry: retryUnlessClientError,
     // Hỏi lại 2 giây một lần tới khi lô hết Đang kiểm tra.
     refetchInterval: (query) => (query.state.data?.status === 'CHECKING' ? POLL_INTERVAL_MS : false),
   })

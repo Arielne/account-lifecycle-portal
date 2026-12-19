@@ -1,12 +1,14 @@
 // Test 13 (spec khách hàng tài khoản mục 7): Chi tiết tài khoản. Nút đúng theo trạng thái và role; có phiếu đang mở
 // thì khóa nút và hiện Alert (QT-03); Kiểm soát viên không thấy nút. Test 30 (spec phiếu): Lịch sử phiếu, Vòng đời,
-// Mở bởi, Duyệt mở bởi. vi.mock thay hàm gọi API bằng hàm giả;
+// Mở bởi, Duyệt mở bởi. Tài khoản không có thì hiện ngay trang không tìm thấy. vi.mock thay hàm gọi API bằng hàm giả;
 // người đang đăng nhập đặt sẵn qua CurrentUserContext; MemoryRouter thay trình duyệt để kiểm trang chuyển tới.
 import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '../../api/queryClient.ts'
 import { CurrentUserContext, type AppRole, type CurrentUser } from '../auth/currentUser.ts'
 import { fetchTickets } from '../ticket/ticketApi.ts'
 import AccountDetailPage from './AccountDetailPage.tsx'
@@ -235,5 +237,37 @@ describe('AccountDetailPage', () => {
     // Kiểm tra kết quả
     expect(await screen.findByText('Tài khoản đã đóng ngày 18/10/2026 — không còn thao tác.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Đóng tài khoản' })).not.toBeInTheDocument()
+  })
+
+  it('Tài khoản không có (404): hiện ngay trang không tìm thấy, chỉ gọi API 1 lần', async () => {
+    // Chuẩn bị: backend trả 404; QueryClient của app thật (lỗi 4xx không gọi lại)
+    const headers = new AxiosHeaders()
+    const notFound = new AxiosError('Request failed', 'ERR_BAD_REQUEST', { headers }, null, {
+      status: 404,
+      statusText: 'Not Found',
+      headers: {},
+      config: { headers },
+      data: { status: 404, message: 'Không tìm thấy tài khoản', fieldErrors: [] },
+    })
+    vi.mocked(fetchAccount).mockReset().mockRejectedValue(notFound)
+    const router = createMemoryRouter([{ path: '/tai-khoan/:id', element: <AccountDetailPage /> }], {
+      initialEntries: ['/tai-khoan/999'],
+    })
+
+    // Chạy
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <AntApp>
+          <CurrentUserContext.Provider value={user(['MAKER'])}>
+            <RouterProvider router={router} />
+          </CurrentUserContext.Provider>
+        </AntApp>
+      </QueryClientProvider>,
+    )
+
+    // Kiểm tra kết quả
+    expect(await screen.findByRole('button', { name: 'Về danh sách tài khoản' })).toBeInTheDocument()
+    expect(fetchAccount).toHaveBeenCalledTimes(1)
+    expect(fetchAccount).toHaveBeenCalledWith(999)
   })
 })

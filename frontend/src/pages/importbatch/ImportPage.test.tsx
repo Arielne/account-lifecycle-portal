@@ -8,6 +8,7 @@ import { App as AntApp } from 'antd'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '../../api/queryClient.ts'
 import {
   fetchImportBatch,
   fetchImportRows,
@@ -229,12 +230,11 @@ describe('ImportPage', () => {
   })
 
   it('Mở ?lo= của lô không có (404): báo câu của backend ngay, không gọi lại', async () => {
-    // Chuẩn bị: QueryClient mặc định như app thật (thử lại 3 lần), bỏ thời gian chờ giữa các lần cho test nhanh
+    // Chuẩn bị: QueryClient của app thật (lỗi 4xx không gọi lại)
     vi.mocked(fetchImportBatch).mockRejectedValue(apiError(404, 'Không tìm thấy lô import'))
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
 
     // Chạy
-    renderAt('/bao-cao/import?lo=999', queryClient)
+    renderAt('/bao-cao/import?lo=999', createQueryClient())
 
     // Kiểm tra kết quả
     expect(await screen.findByText('Không tìm thấy lô import')).toBeInTheDocument()
