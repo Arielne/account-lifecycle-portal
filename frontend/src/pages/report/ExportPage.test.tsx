@@ -1,7 +1,8 @@
 // Test 14 của spec báo cáo: màn Xuất báo cáo (mục 8). Đổi loại báo cáo thì đổi Form lọc; Phiếu đã duyệt thiếu khoảng
-// ngày thì không gọi xem trước; chọn PDF khi trên 2.000 dòng thì nút Xuất khóa kèm cảnh báo; xuất thì nút hiện
-// "Đang tạo file…", xong hiện tên file; lỗi hiện câu của backend. vi.mock thay các hàm gọi API, lưu file bằng hàm giả;
-// ngày hôm nay cố định ở 19/10/2026 (chỉ giả Date, hẹn giờ 0,4 giây của phần xem trước vẫn chạy thật).
+// ngày thì không gọi xem trước; từ 5 dòng trở xuống thì không ghi "5 dòng đầu"; chọn PDF khi trên 2.000 dòng thì nút
+// Xuất khóa kèm cảnh báo; xuất thì nút hiện "Đang tạo file…", xong hiện tên file; lỗi hiện câu của backend. vi.mock
+// thay các hàm gọi API, lưu file bằng hàm giả; ngày hôm nay cố định ở 19/10/2026 (chỉ giả Date, hẹn giờ 0,4 giây của
+// phần xem trước vẫn chạy thật).
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -132,6 +133,22 @@ describe('Màn Xuất báo cáo', () => {
       type: 'ACCOUNTS',
       filter: { ...ACCOUNT_FILTER, groupBy: 'BRANCH' },
     })
+  })
+
+  it('Từ 5 dòng trở xuống thì không ghi "5 dòng đầu"; không có dòng nào thì ghi rõ', async () => {
+    // Chuẩn bị: lần xem trước đầu có 1 dòng, lần sau không có dòng nào
+    vi.mocked(fetchReportPreview)
+      .mockResolvedValueOnce({ ...ACCOUNT_PREVIEW, total: 1 })
+      .mockResolvedValue({ rows: [], total: 0 })
+    renderPage()
+    expect(await screen.findByText('Ước tính 1 dòng')).toBeInTheDocument()
+
+    // Chạy
+    fireEvent.click(screen.getByRole('radio', { name: 'Chi nhánh' }))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Không có dòng nào')).toBeInTheDocument()
+    expect(screen.queryByText(/5 dòng đầu/)).not.toBeInTheDocument()
   })
 
   it('Đổi loại báo cáo thì đổi Form lọc và xem trước báo cáo mới', async () => {

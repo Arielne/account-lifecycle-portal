@@ -305,6 +305,7 @@ Như phiếu lẻ (`ticket.md` mục 8.2): lý do bắt buộc, `REJECTED`, outb
 - Gửi xong: Alert "Đã gửi phiếu PYC-2026-0042 · Mở tài khoản theo lô (186 khách). Tài khoản chỉ được tạo sau khi kiểm soát viên duyệt." kèm link "Xem phiếu" tới `/phieu/:id`; ẩn nút Gửi.
 - 409 khi gửi (I2): `message.warning` câu của backend, tải lại số đếm và bảng.
 - `FAILED`: Alert lỗi với `failureReason`, nút "Chọn file khác".
+- Mở `?lo=` của lô không có hoặc không được xem (404, 403): Alert lỗi với câu của backend ngay, không gọi lại; nút "Chọn file khác". Mất mạng hay lỗi 5xx thì vẫn thử lại tối đa 3 lần.
 - Bảng kết quả: Segmented Tất cả, Hợp lệ, Lỗi kèm số đếm; cột Dòng, Họ tên, Số CCCD (đã che), Ngày sinh, Mã loại TK, Kết quả (Badge Hợp lệ, Lỗi), Lý do; 10 dòng mỗi trang, phân trang ở backend.
 
 ### 10.3 Trang 2.4 với phiếu lô
@@ -395,7 +396,7 @@ Quy trình (camunda-bpm-assert): test 25 của `ticket.md` (nhánh `BATCH_ROWS_I
 
 Frontend (Vitest + React Testing Library):
 
-20. Màn Import: chặn file không phải `.xlsx` và file trên 5 MB trước khi gửi; hỏi tiến độ tới khi `CHECKED` thì dừng; nút Gửi khóa khi không có dòng hợp lệ, chữ nút theo số khách; 409 khi gửi thì báo và tải lại; `FAILED` hiện Alert; mở `?lo=` thì hiện đúng lô.
+20. Màn Import: chặn file không phải `.xlsx` và file trên 5 MB trước khi gửi; hỏi tiến độ tới khi `CHECKED` thì dừng; nút Gửi khóa khi không có dòng hợp lệ, chữ nút theo số khách; 409 khi gửi thì báo và tải lại; `FAILED` hiện Alert; mở `?lo=` thì hiện đúng lô; lô không có (404) thì báo ngay, chỉ gọi 1 lần.
 21. Trang 2.4 phiếu lô: ô tìm gọi API với `q`; người tạo thấy ô chọn và nút gửi lại khi phiếu Bị từ chối, người khác không thấy; duyệt trả `REJECTED` thì hiện cảnh báo.
 22. Tạo phiếu: `customer-check` trả `IN_BATCH` thì khóa Tiếp tục.
 23. Tổng quan: ô "Mở theo lô từ Excel" mở `/bao-cao/import`; phiếu lô trong các danh sách hiện số khách và tên file.

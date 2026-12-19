@@ -19,6 +19,17 @@
   font-size: 12px;
 }
 
+// Theme đặt header cao cố định 64px và line-height 64px. Line-height không canh giữa được Flex của AppHeader (Flex là
+// một khối) nên các mục dính mép trên; khung hẹp thì các mục xuống dòng và tràn ra đè tiêu đề trang. Ở đây header cao
+// theo nội dung, đệm 16px trên dưới quanh nút Đăng xuất cao 32px: đủ chỗ trên 1 hàng thì header vẫn cao đúng 64px và
+// các mục nằm giữa.
+.header {
+  height: auto;
+  min-height: 64px;
+  padding-block: 16px;
+  line-height: inherit;
+}
+
 .content {
   padding: 24px;
 }
