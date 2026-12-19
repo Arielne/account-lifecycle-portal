@@ -159,6 +159,9 @@ function AccountActions({ account }: { account: AccountItem }) {
 }
 
 function AccountDescriptions({ account }: { account: AccountItem }) {
+  // Tài khoản chưa từng mở (Chờ mở, hoặc Đã đóng vì hủy phiếu mở) chưa có giao dịch nào: ngày giao dịch API trả
+  // lúc này chỉ là giá trị tạm, nên hiện "—" như ô Ngày mở.
+  const lastTransaction = account.openedAt === null ? '—' : formatLocalDate(account.lastTransactionAt)
   return (
     <Descriptions bordered column={2} size="middle">
       <Descriptions.Item label="Số tài khoản">
@@ -176,7 +179,7 @@ function AccountDescriptions({ account }: { account: AccountItem }) {
         <AccountStatusTag status={account.status} />
       </Descriptions.Item>
       <Descriptions.Item label="Ngày mở">{formatLocalDate(account.openedAt)}</Descriptions.Item>
-      <Descriptions.Item label="Giao dịch gần nhất">{formatLocalDate(account.lastTransactionAt)}</Descriptions.Item>
+      <Descriptions.Item label="Giao dịch gần nhất">{lastTransaction}</Descriptions.Item>
       <Descriptions.Item label="Mở bởi">{account.openedByName ?? '—'}</Descriptions.Item>
       <Descriptions.Item label="Duyệt mở bởi">{account.openApprovedByName ?? '—'}</Descriptions.Item>
     </Descriptions>
