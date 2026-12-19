@@ -166,6 +166,7 @@ Không làm ở phần đăng nhập (A1). Phần quản trị làm cùng thao t
 - Gặp 401:
   - Lúc mở app (`GET /api/me`): chuyển thẳng trình duyệt tới `/oauth2/authorization/keycloak`.
   - Các API khác (phiên hết hạn khi đang dùng): hiện `Modal.warning` "Phiên đăng nhập đã hết hạn" theo màn 3.13; bấm "Đăng nhập lại" mới chuyển.
+- Đọc dữ liệu bằng TanStack Query, một `QueryClient` cho cả app: lỗi 4xx (không có, không được xem...) báo ngay, không gọi lại; mất mạng hay lỗi 5xx thì thử lại tối đa 3 lần.
 
 ### Người đang đăng nhập
 
