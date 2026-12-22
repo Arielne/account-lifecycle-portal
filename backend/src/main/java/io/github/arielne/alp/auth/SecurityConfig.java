@@ -11,6 +11,7 @@ import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationF
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
@@ -45,6 +46,9 @@ public class SecurityConfig {
                                 apiAuthenticationEntryPoint, PathPatternRequestMatcher.withDefaults().matcher("/api/**"))
                         .defaultAccessDeniedHandlerFor(
                                 apiAccessDeniedHandler, PathPatternRequestMatcher.withDefaults().matcher("/api/**")))
+                // Không lưu request bị chặn vì chưa đăng nhập: đăng nhập xong luôn về trang chủ (LoginSuccessHandler)
+                // nên request đã lưu không dùng tới, mà mỗi lần lưu lại tạo một session mới trong Redis.
+                .requestCache(cache -> cache.requestCache(new NullRequestCache()))
                 // CSRF cho SPA: token trong cookie XSRF-TOKEN, React gửi lại qua header X-XSRF-TOKEN.
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())

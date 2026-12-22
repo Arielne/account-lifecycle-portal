@@ -123,8 +123,24 @@ class TicketServiceTest {
 
         // Kiểm tra kết quả
         assertFalse(eligibility.allowed());
-        assertEquals("Tài khoản đang Ngủ đông, không tạo được phiếu Phong tỏa", eligibility.message());
+        assertEquals("Tài khoản ở trạng thái Ngủ đông, không tạo được phiếu Phong tỏa", eligibility.message());
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+    }
+
+    @Test
+    @DisplayName("Tài khoản Đã đóng không tạo được phiếu Phong tỏa (409); câu báo không lặp chữ \"đang Đã đóng\"")
+    void closedAccountCannotBeBlocked() {
+        // Chuẩn bị
+        when(ticketMapper.findAccountByNumber("1020000050")).thenReturn(account("CLOSED", null, null));
+
+        // Chạy
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.create(blockRequest(), FILES));
+
+        // Kiểm tra kết quả
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("Tài khoản ở trạng thái Đã đóng, không tạo được phiếu Phong tỏa", exception.getMessage());
+        verify(attachmentService, never()).storeAll(any());
     }
 
     @Test

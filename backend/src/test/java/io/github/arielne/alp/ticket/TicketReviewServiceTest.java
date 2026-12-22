@@ -127,6 +127,42 @@ class TicketReviewServiceTest {
     }
 
     @Test
+    @DisplayName("Duyệt phiếu Bị từ chối thì 409 nêu đúng trạng thái, không ghi gì")
+    void approvingRejectedTicketNamesItsStatus() {
+        // Chuẩn bị
+        TicketReviewRow ticket = pendingTicket(LAN_KEYCLOAK_ID, 4L);
+        ticket.setStatus("REJECTED");
+        when(ticketMapper.lockForReview(7L)).thenReturn(ticket);
+
+        // Chạy
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.approve(7L));
+
+        // Kiểm tra kết quả
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("Phiếu này ở trạng thái Bị từ chối, không còn chờ duyệt", exception.getMessage());
+        verify(ticketMapper, never()).updateReview(any(), any(), any(), any());
+        verify(ticketWorkflow, never()).completeReview(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Từ chối phiếu Đã hủy thì 409 nêu đúng trạng thái, không ghi gì")
+    void rejectingCancelledTicketNamesItsStatus() {
+        // Chuẩn bị
+        TicketReviewRow ticket = pendingTicket(LAN_KEYCLOAK_ID, 4L);
+        ticket.setStatus("CANCELLED");
+        when(ticketMapper.lockForReview(7L)).thenReturn(ticket);
+
+        // Chạy
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.reject(7L, "Sai"));
+
+        // Kiểm tra kết quả
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("Phiếu này ở trạng thái Đã hủy, không còn chờ duyệt", exception.getMessage());
+        verify(ticketMapper, never()).updateReview(any(), any(), any(), any());
+        verify(ticketWorkflow, never()).completeReview(anyString(), anyString());
+    }
+
+    @Test
     @DisplayName("QT-11: quy trình không còn ở bước duyệt thì 409 như phiếu đã được xử lý")
     void missingReviewTaskReturnsConflict() {
         // Chuẩn bị

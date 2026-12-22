@@ -116,6 +116,7 @@ Cả hai cách chạy đều phải đăng nhập được:
 
 - Client đăng ký tên `keycloak`, nên đường dẫn là `/oauth2/authorization/keycloak` và `/login/oauth2/code/keycloak`, khớp Nginx và Vite proxy. Scope `openid profile email`.
 - Spring Session trên Redis: cookie `SESSION`, HttpOnly, SameSite=Lax; hết hạn sau 30 phút không hoạt động, khớp SSO Session Idle của realm.
+- Không lưu request bị chặn vì chưa đăng nhập (`NullRequestCache`): đăng nhập xong luôn về trang chủ nên request đã lưu không dùng tới, còn lưu thì mỗi lần gọi API chưa đăng nhập mà không xin JSON (như curl) tạo thêm một session trong Redis.
 - `server.forward-headers-strategy: framework` để đọc header Nginx gửi kèm.
 
 ### Phân quyền (`SecurityConfig`)
