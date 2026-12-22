@@ -192,7 +192,7 @@ Mã lỗi, theo dạng lỗi chung ở spec admin mục 3:
 | 401 | Chưa đăng nhập | |
 | 403 | Sai role; không phải người tạo (sửa, `edit-data`); hủy phiếu mà không phải người tạo, cũng không thuộc trường hợp D12; tự duyệt phiếu mình tạo (QT-01); khác chi nhánh với phiếu (QT-04) | "Bạn không thể duyệt phiếu do chính mình tạo"; "Chỉ kiểm soát viên Chi nhánh <tên> được duyệt phiếu này"; "Chỉ người tạo phiếu được sửa"; "Chỉ người tạo phiếu được hủy" |
 | 404 | Không có phiếu, tài khoản, khách hàng; giấy tờ không có hoặc không thuộc phiếu trên URL | "Không tìm thấy phiếu"... |
-| 409 | Tài khoản không ở trạng thái cho phép; đang có phiếu mở (QT-03); CCCD đã có hồ sơ; hồ sơ khách đang chờ duyệt (D5); phiếu không còn ở trạng thái cho thao tác (QT-11); trạng thái tài khoản đã đổi (mục 5); người tạo chưa có chi nhánh | "Tài khoản đang có phiếu <mã> chờ duyệt"; "Phiếu này vừa được người khác xử lý" |
+| 409 | Tài khoản không ở trạng thái cho phép; đang có phiếu mở (QT-03); CCCD đã có hồ sơ; hồ sơ khách đang chờ duyệt (D5); phiếu không còn ở trạng thái cho thao tác (QT-11); trạng thái tài khoản đã đổi (mục 5); người tạo chưa có chi nhánh | "Tài khoản đang có phiếu <mã> chờ duyệt"; "Tài khoản ở trạng thái <trạng thái>, không tạo được phiếu <loại>"; "Phiếu này vừa được người khác xử lý"; "Phiếu này ở trạng thái Bị từ chối (hoặc Đã hủy), không còn chờ duyệt" |
 
 - `SecurityConfig` thêm luật theo method và đường dẫn, đặt trước luật chung `/api/**`: `/api/tickets/pending-review/**`, `/api/tickets/*/approve`, `/api/tickets/*/reject` chỉ `CHECKER`; POST `/api/tickets`, PUT `/api/tickets/*`, `/api/tickets/*/cancel`, `/api/tickets/*/edit-data`, `/api/tickets/eligibility`, `/api/tickets/customer-check` chỉ `MAKER`; còn lại của `/api/tickets/**` cho `MAKER`, `CHECKER`. Luật "người tạo", "cùng chi nhánh" kiểm trong Service vì phải đọc phiếu.
 - Người làm và chi nhánh lấy từ hồ sơ `employee` theo `keycloak_id` trong session; DTO không có trường chi nhánh hay người tạo (QT-04).
@@ -267,9 +267,9 @@ Phần `data` của request:
 `TicketService.approve(ticketId)` có `@Transactional`; mọi bước dưới đây nằm trong 1 transaction:
 
 1. `SELECT ... FROM app.ticket WHERE id = ? FOR UPDATE`. Không có thì 404.
-2. Trạng thái khác `PENDING_APPROVAL` → 409 "Phiếu này vừa được người khác xử lý" (QT-11). Hai kiểm soát viên bấm cùng lúc: người sau đợi khóa dòng của người trước, rồi thấy trạng thái đã đổi.
+2. Trạng thái khác `PENDING_APPROVAL` → 409. Đã duyệt, Hoàn tất: "Phiếu này vừa được người khác xử lý" (QT-11). Bị từ chối, Đã hủy: "Phiếu này ở trạng thái <trạng thái>, không còn chờ duyệt". Hai kiểm soát viên bấm cùng lúc: người sau đợi khóa dòng của người trước, rồi thấy trạng thái đã đổi.
 3. `keycloak_id` người duyệt bằng của người tạo → 403 (QT-01). Chi nhánh người duyệt khác `ticket.branch_id` → 403 (QT-04).
-4. Tìm task `review` của `process_instance_id`; không có → 409 như bước 2.
+4. Tìm task `review` của `process_instance_id`; không có → 409 "Phiếu này vừa được người khác xử lý".
 5. UPDATE phiếu `APPROVED`, `reviewed_by`, `reviewed_at`; lịch sử `APPROVED`.
 6. `taskService.complete(task, decision = APPROVED)`. Camunda chạy tiếp ngay trong thread này: `applyAccountChange` đổi trạng thái tài khoản (mục 5), `queueApprovedMail` ghi 1 dòng outbox, rồi dừng ở `mailSent`.
 7. Audit `APPROVE` (AOP), cùng transaction.

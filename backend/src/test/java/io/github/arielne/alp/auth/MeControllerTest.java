@@ -1,5 +1,7 @@
 package io.github.arielne.alp.auth;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,8 +18,10 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
@@ -50,6 +54,20 @@ class MeControllerTest {
         result.andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    @DisplayName("Chưa đăng nhập gọi API mà không xin JSON (như curl) thì vẫn 401 và không lưu request vào session")
+    void notLoggedInApiCallIsNotSavedInSession() throws Exception {
+        // Chuẩn bị: không đăng nhập, Accept */* như curl; axios gửi Accept JSON nên trước đây không bị
+
+        // Chạy
+        MvcResult result = mockMvc.perform(get("/api/me").accept(MediaType.ALL)).andReturn();
+
+        // Kiểm tra kết quả: trước đây request được lưu vào session, mỗi lần như vậy là một phiên mới trong Redis.
+        // Không so session với null: csrf() của LogoutTest (dùng chung context) đổi chỗ giữ token CSRF sang session.
+        assertEquals(401, result.getResponse().getStatus());
+        assertNull(new HttpSessionRequestCache().getRequest(result.getRequest(), result.getResponse()));
     }
 
     @Test

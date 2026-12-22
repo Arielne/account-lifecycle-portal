@@ -233,7 +233,7 @@ public class TicketService {
         }
         AccountStatus status = AccountStatus.valueOf(account.getStatus());
         if (!type.allowsFrom(status)) {
-            return "Tài khoản đang " + status.getLabel() + ", không tạo được phiếu " + type.labelFor(status);
+            return "Tài khoản ở trạng thái " + status.getLabel() + ", không tạo được phiếu " + type.labelFor(status);
         }
         return null;
     }

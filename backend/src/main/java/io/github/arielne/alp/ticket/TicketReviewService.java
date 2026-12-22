@@ -151,7 +151,7 @@ public class TicketReviewService {
             throw new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy phiếu");
         }
         if (!TicketStatus.PENDING_APPROVAL.name().equals(ticket.getStatus())) {
-            throw new BusinessException(HttpStatus.CONFLICT, HANDLED_BY_OTHER);
+            throw new BusinessException(HttpStatus.CONFLICT, notPendingMessage(ticket.getStatus()));
         }
         if (ticket.getCreatorKeycloakId().equals(reviewer.keycloakId())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, SELF_REVIEW);
@@ -161,6 +161,18 @@ public class TicketReviewService {
                     "Chỉ kiểm soát viên " + ticket.getBranchName() + " được duyệt phiếu này");
         }
         return ticket;
+    }
+
+    /**
+     * Câu báo khi phiếu không còn Chờ duyệt. Đã duyệt, Hoàn tất: người khác vừa duyệt xong (QT-11). Bị từ chối, Đã hủy:
+     * nêu đúng trạng thái để người duyệt biết phiếu đang ra sao.
+     */
+    private static String notPendingMessage(String status) {
+        return switch (TicketStatus.valueOf(status)) {
+            case REJECTED -> "Phiếu này ở trạng thái Bị từ chối, không còn chờ duyệt";
+            case CANCELLED -> "Phiếu này ở trạng thái Đã hủy, không còn chờ duyệt";
+            default -> HANDLED_BY_OTHER;
+        };
     }
 
     /** Bước 4: quy trình phải đang dừng ở bước duyệt; không thì có người vừa xử lý xong (QT-11). */
