@@ -77,7 +77,7 @@ Tab Tài khoản của chi tiết khách hàng gọi `GET /api/accounts?customer
 
 ### Màn 3.6 Khách hàng (`/khach-hang`)
 
-- Select chọn "Họ tên" hoặc "Số CCCD" ghép với ô tìm; câu gợi ý dưới ô như bản thiết kế. Đổi lựa chọn thì xóa ô tìm. Chế độ CCCD kiểm tra đủ 12 số ngay ở Form, backend kiểm lại.
+- Select chọn "Họ tên" hoặc "Số CCCD" ghép với ô tìm; câu gợi ý dưới ô như bản thiết kế. Đổi lựa chọn thì xóa ô tìm. Chế độ CCCD kiểm tra đủ 12 số ngay ở Form, backend kiểm lại; số hiện đủ khi đang gõ, che lại khi rời ô như màn Tạo phiếu.
 - Bảng: Họ tên, Số CCCD, Ngày sinh, Điện thoại, Chi nhánh quản lý, Tài khoản (mỗi tài khoản một `AccountStatusTag`), Tạo hồ sơ, Xem. Phân trang do backend làm.
 
 ### Màn 3.7 Chi tiết khách hàng (`/khach-hang/:id`)

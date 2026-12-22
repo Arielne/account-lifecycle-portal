@@ -42,7 +42,7 @@ frontend/src/
 Không thêm bảng, không thêm script. Dữ liệu có sẵn đủ cho 3 báo cáo:
 
 - "Ngủ đông từ" là `changed_at` của dòng `account_status_history` mới nhất có `to_status = 'DORMANT'` (job Ngủ đông ghi bảng này, `ticket.md` mục 3.3, procedure ở V18). Tài khoản chuyển Ngủ đông trước khi có bảng này (không có dòng lịch sử) thì ô trống, và không ra khi lọc theo khoảng ngày chuyển ngủ đông.
-- `account.opened_at` là kiểu `date`, so thẳng với ngày lọc. `ticket.reviewed_at`, `account_status_history.changed_at` là `timestamptz`: lọc theo ngày giờ Việt Nam (từ 00:00 ngày đầu tới trước 00:00 ngày sau ngày cuối).
+- `account.opened_at` là kiểu `date`, so thẳng với ngày lọc. `ticket.reviewed_at`, `account_status_history.changed_at` là `timestamptz`: lọc theo ngày giờ Việt Nam (từ 00:00 ngày đầu tới trước 00:00 ngày sau ngày cuối). Ngày lọc ngoài năm 1900–2100 thì 400 (spec admin mục 3).
 - Đo trên dữ liệu demo nếu thấy chậm thì thêm index bằng script mới; hiện chưa cần.
 
 ## 4. API

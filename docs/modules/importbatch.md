@@ -134,7 +134,7 @@ Mã lỗi, theo dạng lỗi chung ở spec admin mục 3:
 
 | Mã | Khi nào | `message` |
 | --- | --- | --- |
-| 400 | Không phải `.xlsx` thật, quá 5 MB, file có mật khẩu hoặc hỏng, sai dòng tiêu đề, không có dòng dữ liệu, quá 1.000 dòng; `requestingUnit` quá 150 ký tự; id dòng không phải dòng hợp lệ của lô | "Chỉ nhận file .xlsx"; "Dòng tiêu đề khác file mẫu: cột 4 phải là Số CCCD"; "File có 1.240 dòng, tối đa 1.000" |
+| 400 | Không phải `.xlsx` thật, quá 5 MB, file có mật khẩu hoặc hỏng, sai dòng tiêu đề, không có dòng dữ liệu, quá 1.000 dòng; `requestingUnit` quá 150 ký tự; id dòng không phải dòng hợp lệ của lô | "Chỉ nhận file .xlsx"; "Dòng tiêu đề khác file mẫu: cột 4 phải là Số CCCD"; "File có 1.240 dòng, tối đa 1.000"; "File có quá nhiều nội dung ngoài danh sách khách. Hãy chép danh sách sang file mẫu mới rồi tải lên lại" |
 | 401 | Chưa đăng nhập | |
 | 403 | Sai role; không phải người tải lên (lô chưa gửi, file lỗi, gửi, gửi lại) | "Chỉ người tải file lên được xem lô này" |
 | 404 | Không có lô | "Không tìm thấy lô import" |
@@ -158,7 +158,7 @@ Theo thứ tự; sai bước nào thì 400 ngay, không tạo lô, không lưu f
 
 1. Tên file đuôi `.xlsx` (không phân biệt hoa thường), sai đuôi → "Chỉ nhận file .xlsx"; tối đa 5 MB (giới hạn multipart có sẵn).
 2. 4 byte đầu là `50 4B 03 04` (file ZIP, vỏ của xlsx). Không thêm xlsx vào `UploadedFileType`: giấy tờ của phiếu không nhận xlsx.
-3. POI mở được file (file đổi đuôi, file Word đổi tên, file có mật khẩu đều dừng ở bước này); giữ kiểm tra zip bomb mặc định của POI. Sai bước 2 hoặc 3 (file `.xlsx` hỏng) → "Không đọc được file Excel: file hỏng, có mật khẩu hoặc không phải file .xlsx".
+3. POI mở được file (file đổi đuôi, file Word đổi tên, file có mật khẩu đều dừng ở bước này). Đọc sheet đầu theo luồng (XML đọc tới đâu bỏ tới đó), không dựng cả file trong bộ nhớ: file .xlsx vài MB có thể bung ra hàng GB và làm backend hết bộ nhớ. Sau khi giải nén, mỗi sheet tối đa 200 MB, mỗi phần khác (bảng chữ dùng chung, định dạng ô) tối đa 10 MB; quá thì 400 "File có quá nhiều nội dung ngoài danh sách khách. Hãy chép danh sách sang file mẫu mới rồi tải lên lại". Sai bước 2 hoặc 3 (file `.xlsx` hỏng) → "Không đọc được file Excel: file hỏng, có mật khẩu hoặc không phải file .xlsx".
 4. Sheet đầu tiên, dòng 1 đúng 10 tiêu đề, đúng thứ tự (so sau khi bỏ khoảng trắng hai đầu và chuẩn hóa NFC).
 5. Đếm dòng dữ liệu từ dòng 2: dòng không có ô nào có chữ thì bỏ qua, không đếm; phải có 1–1.000 dòng.
 6. Lưu file gốc vào bucket `import`, tên UUID (QT-10); tên gốc ghi ở `file_name` (cắt còn 255 ký tự).
@@ -279,7 +279,7 @@ Như phiếu lẻ (`ticket.md` mục 8.2): lý do bắt buộc, `REJECTED`, outb
 - Consumer trong `notification`, sự kiện `TICKET_BATCH_APPROVED`:
   1. Phiếu không còn `APPROVED` → bỏ qua (sự kiện tới lần hai).
   2. Đọc các dòng `CREATED` có `mail_sent_at` rỗng (họ tên, email, số tài khoản, tên loại tài khoản).
-  3. Mỗi dòng: gửi 1 mail cho khách ("Tài khoản <số> đã được mở", không có CCCD); gửi xong gọi `ImportBatchService.markRowMailSent(rowId)` (UPDATE `mail_sent_at = now()` khi còn rỗng). Địa chỉ bị từ chối (`ticket.md` mục 9 bước 5) thì không đánh dấu, gửi tiếp dòng sau.
+  3. Mỗi dòng: gửi 1 mail cho khách ("Tài khoản <số> đã được mở", không có CCCD); gửi xong gọi `ImportBatchService.markRowMailSent(rowId)` (UPDATE `mail_sent_at = now()` khi còn rỗng). Địa chỉ bị từ chối (`ticket.md` mục 9 bước 5) thì không đánh dấu, gửi tiếp dòng sau. Địa chỉ bị tạm từ chối (bước 6) cũng gửi tiếp dòng sau, hết danh sách mới báo lỗi để thử lại, nên các dòng bị tạm từ chối chờ cùng nhau chứ không nối đuôi nhau.
   4. Gửi 1 mail tổng kết cho người tạo phiếu: mã phiếu, tên file, đơn vị đề nghị, số tài khoản đã tạo theo loại (I12), số dòng trong file của các khách có địa chỉ bị từ chối.
   5. Gọi `TicketService.markMailSent(ticketId, refusedMails)`: Hoàn tất, correlate `mailSent`, audit `COMPLETE`, như phiếu lẻ.
 - Gửi lỗi giữa chừng: ném lỗi, Spring Kafka thử lại như phiếu lẻ; lần sau chỉ gửi cho dòng chưa có `mail_sent_at` (CN-18). Mail tổng kết không có cờ riêng: thử lại sau bước 4 có thể gửi tổng kết 2 lần; chấp nhận như T2 của `ticket.md`.
@@ -306,7 +306,7 @@ Như phiếu lẻ (`ticket.md` mục 8.2): lý do bắt buộc, `REJECTED`, outb
 - 409 khi gửi (I2): `message.warning` câu của backend, tải lại số đếm và bảng.
 - `FAILED`: Alert lỗi với `failureReason`, nút "Chọn file khác".
 - Mở `?lo=` của lô không có hoặc không được xem (404, 403): Alert lỗi với câu của backend ngay, không gọi lại; nút "Chọn file khác". Mất mạng hay lỗi 5xx thì vẫn thử lại tối đa 3 lần.
-- Bảng kết quả: Segmented Tất cả, Hợp lệ, Lỗi kèm số đếm; cột Dòng, Họ tên, Số CCCD (đã che), Ngày sinh, Mã loại TK, Kết quả (Badge Hợp lệ, Lỗi), Lý do; 10 dòng mỗi trang, phân trang ở backend.
+- Bảng kết quả: Segmented Tất cả, Hợp lệ, Lỗi kèm số đếm; cột Dòng, Họ tên, Số CCCD (đã che), Ngày sinh, Mã loại TK, Kết quả (Badge Hợp lệ, Lỗi), Lý do; 10 dòng mỗi trang, phân trang ở backend. Lô đã gửi thì mục Hợp lệ gồm mọi dòng thuộc phiếu (`result=TICKET`), kể cả dòng đã thành Đã tạo, Đã bỏ.
 
 ### 10.3 Trang 2.4 với phiếu lô
 

@@ -134,7 +134,7 @@ Cả hai cách chạy đều phải đăng nhập được:
 
 ### Sau khi đăng nhập
 
-Ngay khi đăng nhập thành công, `auth` gọi `EmployeeService` thêm hoặc cập nhật hồ sơ theo token, bằng câu `INSERT ... ON CONFLICT` ở mục 4 của `docs/02-auth.md`. Lần đầu thêm dòng với `status = ACTIVE` và `branch_id` rỗng; các lần sau chỉ cập nhật email và họ tên, không đụng `branch_id`, `status`. Xong thì chuyển về trang chủ `/`.
+Ngay khi đăng nhập thành công, `auth` gọi `EmployeeService` thêm hoặc cập nhật hồ sơ theo token, bằng câu `INSERT ... ON CONFLICT` ở mục 4 của `docs/02-auth.md`. Lần đầu thêm dòng với `status = ACTIVE` và `branch_id` rỗng; các lần sau chỉ cập nhật email và họ tên, không đụng `branch_id`, `status`. Xong thì chuyển về trang chủ `/`. Họ tên ghép từ token dài quá 100 ký tự thì cắt còn 100 (KeyCloak cho Họ và Tên tới 255 ký tự mỗi ô), để người tự đăng ký vẫn có hồ sơ và Admin sửa lại được.
 
 ### `GET /api/me`
 
@@ -171,13 +171,13 @@ Không làm ở phần đăng nhập (A1). Phần quản trị làm cùng thao t
 
 ### Người đang đăng nhập
 
-- Gọi `/api/me` một lần khi mở app bằng TanStack Query, để kết quả trong React Context.
+- Gọi `/api/me` một lần khi mở app bằng TanStack Query (`staleTime: Infinity`), để kết quả trong React Context. Quay lại tab không gọi lại: lần gọi lại mà lỗi hoặc hết phiên thì cả app bị thay bằng trang khác, mất chữ đang gõ trên form.
 - Đang tải: Spin giữa trang.
 - `roles` rỗng: chỉ hiện màn Chờ cấp quyền (Result, không có layout, chỉ có nút Đăng xuất), theo `docs/design/TrangThaiPhu.dc.html`.
 
 ### Layout (màn 2.1, `docs/design/Layout.dc.html`)
 
-- Sider rộng 232, Menu nền tối; trên cùng là "Ngân hàng Demo" và "Admin Portal".
+- Sider rộng 232, Menu nền tối; trên cùng là "Ngân hàng Demo" và "Admin Portal". Trang chi tiết (`/khach-hang/:id`...) tô sáng mục danh sách của nó. Khung hẹp dưới 768px thì Sider thu lại, có nút ở góc trái header để mở; mở ra thì nằm đè lên nội dung, chọn một mục xong thì thu lại.
 - Header: họ tên, tên chi nhánh, một Tag cho mỗi role, nút Đăng xuất. Người chưa gán chi nhánh (Admin) thì không hiện phần chi nhánh. Khung hẹp không đủ 1 hàng thì các mục xuống dòng, header cao theo nội dung (ít nhất 64px), không đè tiêu đề trang.
 - Content padding 24, nền `colorBgLayout`. Màu lấy từ `theme/theme.ts` đã có, không viết CSS đè class của AntD.
 - Đăng xuất: gọi `POST /logout`, rồi chuyển trình duyệt tới `logoutUrl` nhận được.
