@@ -2,41 +2,50 @@ package io.github.arielne.alp.notification;
 
 import io.github.arielne.alp.account.AccountStatus;
 import io.github.arielne.alp.ticket.TicketType;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 /**
  * Mail kết quả phiếu (CN-24, spec phiếu mục 9 bước 3), gửi bằng Spring Mail tới Mailpit. Mail không có số CCCD.
- * Gửi lỗi (Mailpit tắt...) thì ném lỗi ra ngoài để Spring Kafka đọc lại sự kiện và gửi lại sau.
+ * Gửi lỗi (Mailpit tắt...) thì ném lỗi ra ngoài để Spring Kafka đọc lại sự kiện và gửi lại sau. Địa chỉ người nhận
+ * bị từ chối thì method gửi trả false, mail đó được bỏ qua (NotificationMailSender).
  * Tên loại phiếu và trạng thái lấy từ enum TicketType, AccountStatus, để mail ghi đúng chữ như trên màn hình.
  */
 @Component
 @RequiredArgsConstructor
 public class TicketResultMailer {
 
-    private final JavaMailSender mailSender;
+    private final NotificationMailSender mailSender;
 
     /** Mail cho khách: yêu cầu đã được duyệt, tài khoản hiện ở trạng thái mới. */
-    public void sendApprovedToCustomer(TicketMailData ticket) {
+    public boolean sendApprovedToCustomer(TicketMailData ticket) {
         String body = "Kính gửi Quý khách " + ticket.getCustomerName() + ",\n\n"
                 + "Yêu cầu " + typeLabel(ticket) + " của Quý khách đã được duyệt. Tài khoản "
                 + ticket.getAccountNumber() + " hiện ở trạng thái " + statusLabel(ticket.getToStatus()) + ".\n"
                 + "Mã yêu cầu: " + ticket.getCode() + "\n\n"
                 + NotificationMail.SIGNATURE;
-        send(ticket.getCustomerEmail(), "Kết quả yêu cầu " + typeLabel(ticket), body);
+        return mailSender.send(ticket.getCustomerEmail(), "Kết quả yêu cầu " + typeLabel(ticket), body,
+                "phiếu " + ticket.getCode() + " gửi khách");
     }
 
-    /** Mail cho người tạo phiếu: phiếu đã được duyệt, tài khoản đã chuyển trạng thái, khách đã nhận mail. */
-    public void sendApprovedToCreator(TicketMailData ticket) {
+    /**
+     * Mail cho người tạo phiếu: phiếu đã được duyệt, tài khoản đã chuyển trạng thái, khách đã có mail hay chưa
+     * (customerMailed là false khi địa chỉ của khách bị từ chối).
+     */
+    public boolean sendApprovedToCreator(TicketMailData ticket, boolean customerMailed) {
+        String customerNote = "Hệ thống đã gửi mail báo kết quả cho khách hàng.";
+        if (!customerMailed) {
+            customerNote = "Khách hàng chưa nhận được mail báo kết quả vì địa chỉ email bị từ chối, vui lòng báo cho"
+                    + " khách bằng cách khác.";
+        }
         String body = "Chào " + ticket.getCreatorName() + ",\n\n"
                 + "Phiếu " + ticket.getCode() + " (" + typeLabel(ticket) + ", tài khoản " + ticket.getAccountNumber()
                 + ") đã được duyệt. Tài khoản đã chuyển " + statusLabel(ticket.getFromStatus()) + " → "
-                + statusLabel(ticket.getToStatus()) + ". Hệ thống đã gửi mail báo kết quả cho khách hàng.\n\n"
+                + statusLabel(ticket.getToStatus()) + ". " + customerNote + "\n\n"
                 + NotificationMail.SIGNATURE;
-        send(ticket.getCreatorEmail(), "Phiếu " + ticket.getCode() + " đã được duyệt", body);
+        return sendToCreator(ticket, "đã được duyệt", body);
     }
 
     /**
@@ -53,24 +62,26 @@ public class TicketResultMailer {
                 + ") bị từ chối với lý do:\n" + ticket.getRejectReason() + "\n\n"
                 + "Vui lòng sửa và gửi lại phiếu, hoặc hủy phiếu trên Admin Portal.\n\n"
                 + NotificationMail.SIGNATURE;
-        send(ticket.getCreatorEmail(), "Phiếu " + ticket.getCode() + " bị từ chối", body);
+        sendToCreator(ticket, "bị từ chối", body);
     }
 
     /** Mail cho một khách của phiếu lô (spec import mục 9 bước 3): tài khoản đã mở, không có CCCD. */
-    public void sendBatchAccountOpened(BatchMailRow row, String ticketCode) {
+    public boolean sendBatchAccountOpened(BatchMailRow row, String ticketCode) {
         String body = "Kính gửi Quý khách " + row.getCustomerName() + ",\n\n"
                 + "Tài khoản " + row.getAccountNumber() + " (" + row.getAccountTypeName() + ") của Quý khách đã được mở"
                 + " và đang ở trạng thái " + AccountStatus.ACTIVE.getLabel() + ".\n"
                 + "Mã yêu cầu: " + ticketCode + "\n\n"
                 + NotificationMail.SIGNATURE;
-        send(row.getCustomerEmail(), "Tài khoản " + row.getAccountNumber() + " đã được mở", body);
+        return mailSender.send(row.getCustomerEmail(), "Tài khoản " + row.getAccountNumber() + " đã được mở", body,
+                "phiếu " + ticketCode + " gửi khách ở dòng " + row.getRowNumber());
     }
 
     /**
      * Mail tổng kết cho người tạo phiếu lô (spec import mục 9 bước 4, I12): mã phiếu, tên file, đơn vị đề nghị, số tài
-     * khoản đã tạo theo từng loại.
+     * khoản đã tạo theo từng loại, các dòng mà địa chỉ của khách bị từ chối (refusedRowNumbers).
      */
-    public void sendBatchApprovedToCreator(TicketMailData ticket, List<BatchMailTypeCount> accountTypes) {
+    public boolean sendBatchApprovedToCreator(TicketMailData ticket, List<BatchMailTypeCount> accountTypes,
+                                              List<Integer> refusedRowNumbers) {
         long total = 0;
         StringBuilder lines = new StringBuilder();
         for (BatchMailTypeCount accountType : accountTypes) {
@@ -80,9 +91,22 @@ public class TicketResultMailer {
         String body = "Chào " + ticket.getCreatorName() + ",\n\n"
                 + "Phiếu " + ticket.getCode() + " (" + batchSummary(ticket) + ") đã được duyệt. Hệ thống đã mở "
                 + total + " tài khoản:\n" + lines
-                + "Hệ thống đã gửi mail báo kết quả cho từng khách hàng.\n\n"
+                + batchCustomerNote(refusedRowNumbers) + "\n\n"
                 + NotificationMail.SIGNATURE;
-        send(ticket.getCreatorEmail(), "Phiếu " + ticket.getCode() + " đã được duyệt", body);
+        return sendToCreator(ticket, "đã được duyệt", body);
+    }
+
+    /** Khách của lô đã có mail hay chưa; dòng bị từ chối ghi theo số dòng trong file, không ghi họ tên, email. */
+    private String batchCustomerNote(List<Integer> refusedRowNumbers) {
+        if (refusedRowNumbers.isEmpty()) {
+            return "Hệ thống đã gửi mail báo kết quả cho từng khách hàng.";
+        }
+        List<String> numbers = new ArrayList<>();
+        for (Integer rowNumber : refusedRowNumbers) {
+            numbers.add(String.valueOf(rowNumber));
+        }
+        return "Còn " + numbers.size() + " khách chưa nhận được mail báo kết quả vì địa chỉ email bị từ chối (dòng "
+                + String.join(", ", numbers) + " trong file), vui lòng báo cho khách bằng cách khác.";
     }
 
     private void sendBatchRejectedToCreator(TicketMailData ticket) {
@@ -98,7 +122,7 @@ public class TicketResultMailer {
                 + "Vui lòng xem lại danh sách khách của phiếu, bỏ dòng cần bỏ rồi gửi lại, hoặc hủy phiếu trên"
                 + " Admin Portal.\n\n"
                 + NotificationMail.SIGNATURE;
-        send(ticket.getCreatorEmail(), "Phiếu " + ticket.getCode() + " bị từ chối", body);
+        sendToCreator(ticket, "bị từ chối", body);
     }
 
     /** "Mở tài khoản theo lô · 186 khách · danh-sach.xlsx", thêm đơn vị đề nghị nếu có. */
@@ -111,13 +135,10 @@ public class TicketResultMailer {
         return summary;
     }
 
-    private void send(String to, String subject, String body) {
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(NotificationMail.FROM_ADDRESS);
-        message.setTo(to);
-        message.setSubject(subject);
-        message.setText(body);
-        mailSender.send(message);
+    /** Mail cho người tạo, tiêu đề là mã phiếu và kết quả, ví dụ "Phiếu PYC-2026-0005 đã được duyệt". */
+    private boolean sendToCreator(TicketMailData ticket, String result, String body) {
+        return mailSender.send(ticket.getCreatorEmail(), "Phiếu " + ticket.getCode() + " " + result, body,
+                "phiếu " + ticket.getCode() + " gửi người tạo");
     }
 
     /**

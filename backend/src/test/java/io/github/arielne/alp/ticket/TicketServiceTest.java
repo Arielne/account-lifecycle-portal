@@ -239,7 +239,7 @@ class TicketServiceTest {
         when(ticketMapper.lockForReview(5L)).thenReturn(reviewRow("APPROVED"));
 
         // Chạy
-        service.markMailSent(5L);
+        service.markMailSent(5L, 0);
 
         // Kiểm tra kết quả
         verify(ticketMapper).completeTicket(5L);
@@ -251,13 +251,31 @@ class TicketServiceTest {
     }
 
     @Test
+    @DisplayName("Có địa chỉ bị từ chối: phiếu vẫn sang Hoàn tất, lịch sử và audit ghi số địa chỉ bị từ chối")
+    void refusedMailStillCompletesTicket() {
+        // Chuẩn bị
+        when(ticketMapper.lockForReview(5L)).thenReturn(reviewRow("APPROVED"));
+
+        // Chạy
+        service.markMailSent(5L, 1);
+
+        // Kiểm tra kết quả
+        verify(ticketMapper).completeTicket(5L);
+        verify(ticketMapper).insertHistory(5L, "COMPLETED", "APPROVED", "COMPLETED", null,
+                "1 địa chỉ email bị từ chối");
+        verify(ticketWorkflow).completeMailSent("process-5");
+        assertEquals("Gửi mail kết quả, 1 địa chỉ bị từ chối · Phong tỏa · TK 1020000050 · Hoạt động → Phong tỏa",
+                auditNote.getDescription());
+    }
+
+    @Test
     @DisplayName("Sự kiện duyệt tới lần hai, phiếu đã Hoàn tất thì 409, không ghi gì, không báo Camunda")
     void mailSentForCompletedTicketIsRejected() {
         // Chuẩn bị
         when(ticketMapper.lockForReview(5L)).thenReturn(reviewRow("COMPLETED"));
 
         // Chạy
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.markMailSent(5L));
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.markMailSent(5L, 0));
 
         // Kiểm tra kết quả
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
@@ -274,7 +292,7 @@ class TicketServiceTest {
         when(ticketMapper.lockForReview(99L)).thenReturn(null);
 
         // Chạy
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.markMailSent(99L));
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.markMailSent(99L, 0));
 
         // Kiểm tra kết quả
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatus());

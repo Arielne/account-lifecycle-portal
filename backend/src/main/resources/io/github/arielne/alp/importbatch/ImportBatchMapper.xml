@@ -26,11 +26,11 @@
         WHERE b.id = #{id}
     </select>
 
-    <!-- FOR UPDATE OF b: chỉ khóa dòng lô. Hai lần bấm Gửi cùng một lô: lần sau đứng chờ rồi thấy lô Đã gửi. -->
-    <select id="lockBatch" resultType="ImportBatchRow">
-        <include refid="batchSelect"/>
-        WHERE b.id = #{id}
-        FOR UPDATE OF b
+    <!-- Chỉ khóa, không đọc lô ở câu này. Hai lần bấm Gửi cùng một lô: lần sau đứng chờ, khi chờ xong Postgres chỉ
+         đọc lại dòng bị khóa, còn bảng JOIN vẫn là dữ liệu cũ nên không thấy phiếu lần đầu vừa tạo. Khóa xong gọi
+         findBatch (câu mới) thì thấy. -->
+    <select id="lockBatch" resultType="long">
+        SELECT id FROM app.import_batch WHERE id = #{id} FOR UPDATE
     </select>
 
     <update id="updateProgress">

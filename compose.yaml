@@ -6,6 +6,8 @@
 # Image ghim dạng tag@sha256:digest: tag để người đọc biết phiên bản, digest để lần nào cũng kéo đúng một bản image,
 # kể cả khi tag bị đẩy đè. Digest là của bản multi-arch, nên máy nào cũng tự chọn đúng kiến trúc của mình.
 # Dependabot (.github/dependabot.yml) đổi cả tag lẫn digest khi có bản mới.
+# Mọi dòng ports có 127.0.0.1 ở đầu: chỉ mở cho chính máy này. Thiếu phần đó thì Docker mở cho cả mạng, máy khác cùng
+# Wi-Fi vào được Redis (phiên đăng nhập), Kafka, Kafka UI, Mailpit mà không cần mật khẩu.
 
 services:
   # Máy chủ đăng nhập (OIDC). start-dev: chế độ phát triển, dữ liệu lưu trong database H2 dạng file.
@@ -14,7 +16,7 @@ services:
     # --import-realm: lúc khởi động nạp file trong /opt/keycloak/data/import; realm đã có thì bỏ qua file.
     command: start-dev --import-realm
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       # Tài khoản admin đầu tiên, chỉ được tạo ở lần chạy đầu khi database H2 còn trống.
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME}
@@ -38,13 +40,13 @@ services:
   redis:
     image: redis:8.10.3-alpine@sha256:71885d8cc6e42f2bc0aa2eb853bfc4be200b5108a46ac50e117ae1df0531fb80
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 
   # Kafka chế độ KRaft: 1 container vừa là broker vừa là controller, không cần ZooKeeper.
   kafka:
     image: apache/kafka:4.3.2@sha256:852a0d49fc4e656b022e7f23785411802c9a088c78a7c5e39f33969de9c227a7
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -71,7 +73,7 @@ services:
   kafka-ui:
     image: ghcr.io/kafbat/kafka-ui:v1.5.0@sha256:7cda86a33344160309fdb65146332e4da65db81a945614f2fe32e210803f6fd1
     ports:
-      - "8090:8080"
+      - "127.0.0.1:8090:8080"
     environment:
       KAFKA_CLUSTERS_0_NAME: local
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
@@ -82,8 +84,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   # Backend Spring Boot. Thuộc profile app nên chỉ chạy khi có --profile app;
   # hằng ngày backend chạy từ IDE hoặc mvnw.
@@ -145,7 +147,7 @@ services:
       context: .
       dockerfile: frontend/Dockerfile
     ports:
-      - "80:80"
+      - "127.0.0.1:80:80"
     depends_on:
       # Chờ backend healthy rồi mới chạy web, để request đầu tiên không bị lỗi.
       backend:

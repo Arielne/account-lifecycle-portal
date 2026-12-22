@@ -7,6 +7,8 @@ import io.github.arielne.alp.common.OutboxMessage;
 import io.github.arielne.alp.importbatch.ImportBatchService;
 import io.github.arielne.alp.ticket.TicketService;
 import io.github.arielne.alp.ticket.TicketStatus;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Component;
  * quả (CN-24, spec phiếu mục 9 bước 3, mục 9.1).
  * @KafkaListener: Spring Kafka tự đọc topic trong một luồng riêng và gọi method này cho từng message, lần lượt theo
  * thứ tự. Method ném lỗi thì Spring Kafka đọc lại đúng message đó và gọi lại sau (NotificationKafkaConfig).
+ * Địa chỉ người nhận bị từ chối thì bỏ qua mail đó, phiếu vẫn sang Hoàn tất (NotificationMailSender).
  * Kafka giao "ít nhất một lần": phiếu đã Hoàn tất thì bỏ qua sự kiện duyệt tới lần hai, không gửi mail lần nữa.
  * Phiếu lô (spec import mục 9): sự kiện TICKET_BATCH_APPROVED, mỗi khách 1 mail, người tạo 1 mail tổng kết.
  * notification chỉ đọc bảng của module khác (NotificationMapper) và gọi TicketService để ghi kết quả, không tự ghi bảng của module khác.
@@ -83,35 +86,50 @@ public class TicketEventListener {
             log.info("Phiếu {} không còn Đã duyệt, bỏ qua sự kiện duyệt tới lần nữa", ticket.getCode());
             return;
         }
-        ticketResultMailer.sendApprovedToCustomer(ticket);
-        ticketResultMailer.sendApprovedToCreator(ticket);
-        completeTicket(ticket);
+        boolean customerMailed = ticketResultMailer.sendApprovedToCustomer(ticket);
+        boolean creatorMailed = ticketResultMailer.sendApprovedToCreator(ticket, customerMailed);
+        int refusedMails = 0;
+        if (!customerMailed) {
+            refusedMails++;
+        }
+        if (!creatorMailed) {
+            refusedMails++;
+        }
+        completeTicket(ticket, refusedMails);
     }
 
     /**
      * Phiếu lô được duyệt (spec import mục 9): gửi mail cho từng khách chưa nhận, đánh dấu ngay sau mỗi mail để lần
      * nhận sự kiện sau (gửi lỗi giữa chừng, Spring Kafka thử lại) chỉ gửi cho khách còn thiếu; rồi gửi mail tổng kết
      * cho người tạo và chuyển phiếu sang Hoàn tất. Mail tổng kết không có cờ riêng: lỗi sau bước đó thì người tạo có
-     * thể nhận 2 lần, như mail của phiếu lẻ.
+     * thể nhận 2 lần, như mail của phiếu lẻ. Dòng có địa chỉ bị từ chối không được đánh dấu vì khách chưa có mail.
      */
     private void handleBatchApproved(TicketMailData ticket) {
         if (!TicketStatus.APPROVED.name().equals(ticket.getStatus())) {
             log.info("Phiếu {} không còn Đã duyệt, bỏ qua sự kiện duyệt tới lần nữa", ticket.getCode());
             return;
         }
+        List<Integer> refusedRowNumbers = new ArrayList<>();
         for (BatchMailRow row : notificationMapper.findBatchMailRows(ticket.getImportBatchId())) {
-            ticketResultMailer.sendBatchAccountOpened(row, ticket.getCode());
-            importBatchService.markRowMailSent(row.getRowId());
+            if (ticketResultMailer.sendBatchAccountOpened(row, ticket.getCode())) {
+                importBatchService.markRowMailSent(row.getRowId());
+            } else {
+                refusedRowNumbers.add(row.getRowNumber());
+            }
         }
-        ticketResultMailer.sendBatchApprovedToCreator(ticket,
-                notificationMapper.countBatchAccountsByType(ticket.getImportBatchId()));
-        completeTicket(ticket);
+        boolean creatorMailed = ticketResultMailer.sendBatchApprovedToCreator(ticket,
+                notificationMapper.countBatchAccountsByType(ticket.getImportBatchId()), refusedRowNumbers);
+        int refusedMails = refusedRowNumbers.size();
+        if (!creatorMailed) {
+            refusedMails++;
+        }
+        completeTicket(ticket, refusedMails);
     }
 
     /** Phiếu sang Hoàn tất; trả 409 (phiếu vừa đổi trạng thái) thì bỏ qua, thử lại cũng không đổi được. */
-    private void completeTicket(TicketMailData ticket) {
+    private void completeTicket(TicketMailData ticket, int refusedMails) {
         try {
-            ticketService.markMailSent(ticket.getId());
+            ticketService.markMailSent(ticket.getId(), refusedMails);
         } catch (BusinessException exception) {
             log.info("Không chuyển được phiếu {} sang Hoàn tất: {}", ticket.getCode(), exception.getMessage());
         }

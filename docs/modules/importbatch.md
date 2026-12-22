@@ -181,7 +181,7 @@ Theo thứ tự; sai bước nào thì 400 ngay, không tạo lô, không lưu f
    - Ô chữ: lấy nguyên chuỗi. Ô số ở cột CCCD, Điện thoại (Excel đã tự đổi thành số, mất số 0 ở đầu): lấy chuỗi số Excel hiện ra; thiếu chữ số thì lý do lỗi nhắc "ô cần kiểu Text để giữ số 0 ở đầu".
    - Ngày: ô kiểu ngày đọc thẳng; ô chữ phải đúng `dd/MM/yyyy`; khác thì "Ngày sinh sai định dạng, cần dd/MM/yyyy".
    - Họ tên, nơi cấp, địa chỉ chuẩn hóa bằng `TextNormalizer` (NFC, gộp khoảng trắng) như hồ sơ phiếu lẻ. Lô tạo hồ sơ bằng SQL (mục 8.1), không đi qua Java nữa, nên phải chuẩn hóa ngay ở bước này.
-3. Kiểm từng dòng bằng Bean Validation của `NewCustomerRequest` (hồ sơ khách mới ở màn Tạo phiếu, thuộc `ticket`) để luật hai nơi luôn giống nhau (IT9): họ tên ít nhất 2 từ, ngày sinh ở quá khứ, giới tính Nam, Nữ hoặc trống, CCCD 12 số, ngày cấp không sau hôm nay và không trước ngày sinh, nơi cấp, điện thoại 10–11 số, email, địa chỉ.
+3. Kiểm từng dòng bằng Bean Validation của `NewCustomerRequest` (hồ sơ khách mới ở màn Tạo phiếu, thuộc `ticket`) để luật hai nơi luôn giống nhau (IT9): họ tên ít nhất 2 từ, ngày sinh ở quá khứ, giới tính Nam, Nữ hoặc trống, CCCD 12 số, ngày cấp không sau hôm nay và không trước ngày sinh, nơi cấp, điện thoại 10–11 số, email đúng dạng và không có dấu, địa chỉ.
 4. Kiểm theo cả file, mỗi loại 1 câu SQL cho mọi số CCCD (truyền mảng, IT4):
    - CCCD lặp trong file → mọi dòng có số đó đều lỗi, "CCCD lặp với dòng 12, 40" (I3).
    - CCCD đã có hồ sơ khách hàng → "CCCD đã có hồ sơ khách hàng — dùng Mở thêm tài khoản" (kể cả hồ sơ chưa từng mở được tài khoản, I4).
@@ -210,7 +210,7 @@ Theo thứ tự; sai bước nào thì 400 ngay, không tạo lô, không lưu f
 
 `POST /api/imports/{id}/submit`, 1 transaction:
 
-1. `SELECT ... FROM app.import_batch WHERE id = ? FOR UPDATE`; kiểm người tải lên, trạng thái `CHECKED`, còn dòng `VALID`.
+1. `SELECT id FROM app.import_batch WHERE id = ? FOR UPDATE`, rồi đọc lô bằng câu sau; kiểm người tải lên, trạng thái `CHECKED`, còn dòng `VALID`. Hai lần gửi cùng một lô cùng lúc: lần sau chờ khóa xong thì thấy phiếu của lần đầu, trả 409 "Lô này đã gửi thành phiếu PYC-2026-0123", không đổi dòng nào. Khóa và đọc chung một câu thì lần sau vẫn thấy lô chưa có phiếu, vì Postgres chỉ đọc lại dòng bị khóa, không đọc lại bảng ghép vào.
 2. `pg_advisory_xact_lock(<hằng số của import>)`: mọi lần gửi lô xếp hàng qua 1 khóa, để 2 lô có chung CCCD gửi cùng lúc không cùng qua QT-13. Lô tối đa 1.000 dòng nên khóa chỉ giữ ngắn.
 3. Kiểm lại dòng `VALID` như mục 6.4 bước 4 (CCCD đã có hồ sơ; đang ở lô có phiếu chưa xử lý xong). Có dòng hỏng thì đổi các dòng đó sang `ERROR` kèm lý do, cập nhật số đếm, dừng ở đây (I2): Service trả kết quả chứ không ném exception, để transaction vẫn commit phần đổi dòng; Controller trả 409 "Có N dòng vừa thành lỗi, xem lại rồi bấm Gửi".
 4. Gọi `TicketService.createBatch` của `ticket`: mã phiếu mới, `type = MO_TK_THEO_LO`, `import_batch_id`, `account_id` và `from_status` rỗng, `to_status = ACTIVE`, lý do do hệ thống ghi "Mở tài khoản theo lô: 186 khách từ file danh-sach.xlsx" (I7), chi nhánh của người gửi, `submit_count` 1, `last_submitted_at`; lịch sử `SUBMITTED`; khởi động quy trình.
@@ -279,9 +279,9 @@ Như phiếu lẻ (`ticket.md` mục 8.2): lý do bắt buộc, `REJECTED`, outb
 - Consumer trong `notification`, sự kiện `TICKET_BATCH_APPROVED`:
   1. Phiếu không còn `APPROVED` → bỏ qua (sự kiện tới lần hai).
   2. Đọc các dòng `CREATED` có `mail_sent_at` rỗng (họ tên, email, số tài khoản, tên loại tài khoản).
-  3. Mỗi dòng: gửi 1 mail cho khách ("Tài khoản <số> đã được mở", không có CCCD); gửi xong gọi `ImportBatchService.markRowMailSent(rowId)` (UPDATE `mail_sent_at = now()` khi còn rỗng).
-  4. Gửi 1 mail tổng kết cho người tạo phiếu: mã phiếu, tên file, đơn vị đề nghị, số tài khoản đã tạo theo loại (I12).
-  5. Gọi `TicketService.markMailSent(ticketId)`: Hoàn tất, correlate `mailSent`, audit `COMPLETE`, như phiếu lẻ.
+  3. Mỗi dòng: gửi 1 mail cho khách ("Tài khoản <số> đã được mở", không có CCCD); gửi xong gọi `ImportBatchService.markRowMailSent(rowId)` (UPDATE `mail_sent_at = now()` khi còn rỗng). Địa chỉ bị từ chối (`ticket.md` mục 9 bước 5) thì không đánh dấu, gửi tiếp dòng sau.
+  4. Gửi 1 mail tổng kết cho người tạo phiếu: mã phiếu, tên file, đơn vị đề nghị, số tài khoản đã tạo theo loại (I12), số dòng trong file của các khách có địa chỉ bị từ chối.
+  5. Gọi `TicketService.markMailSent(ticketId, refusedMails)`: Hoàn tất, correlate `mailSent`, audit `COMPLETE`, như phiếu lẻ.
 - Gửi lỗi giữa chừng: ném lỗi, Spring Kafka thử lại như phiếu lẻ; lần sau chỉ gửi cho dòng chưa có `mail_sent_at` (CN-18). Mail tổng kết không có cờ riêng: thử lại sau bước 4 có thể gửi tổng kết 2 lần; chấp nhận như T2 của `ticket.md`.
 - 1.000 mail gửi lần lượt trong 1 lần nhận sự kiện mất vài chục giây với Mailpit, dưới khoảng chờ tối đa giữa 2 lần poll mặc định của Kafka consumer (5 phút).
 - Từ chối, trả về: `TICKET_REJECTED` như phiếu lẻ; mail cho người tạo đổi chữ cho phiếu lô ("Mở tài khoản theo lô · 186 khách · danh-sach.xlsx"). Lý do lấy từ dòng `REJECTED` mới nhất của lịch sử (`ticket.md` mục 9.1), nên phiếu do hệ thống trả về có sẵn danh sách dòng hỏng.
@@ -372,7 +372,7 @@ Backend, test nhanh (`*Test`):
 1. Mỗi API ở mục 5: chưa đăng nhập → 401; `ADMIN` → 403; `CHECKER` gọi POST `/api/imports`, `submit`, `resubmit`, `template`, `error-file` → 403; Giao dịch viên khác xem lô chưa gửi, tải file lỗi → 403; `CHECKER` xem lô đã gửi, tải file gốc → 200 (QT-07).
 2. Kiểm tra nhanh: file `.xls`, `.csv` đổi đuôi, file Word đổi tên thành `.xlsx`, file 6 MB, file có mật khẩu → 400; sai 1 tiêu đề → 400 nêu đúng cột; 0 dòng, 1.001 dòng → 400; dòng trống ở giữa không bị đếm.
 3. Đọc ô: CCCD ô số mất số 0 → lỗi có nhắc kiểu Text; ngày ô kiểu ngày và ô chữ `dd/MM/yyyy` đều đọc được; `31/02/2000` → lỗi định dạng; họ tên NFD ra NFC.
-4. Mỗi lỗi ở CN-18 bước 4 có 1 test: thiếu nơi cấp, CCCD 11 số, điện thoại sai, email sai, ngày sinh không ở quá khứ, mã loại tài khoản không tồn tại, CCCD lặp (mọi dòng lặp đều lỗi, I3).
+4. Mỗi lỗi ở CN-18 bước 4 có 1 test: thiếu nơi cấp, CCCD 11 số, điện thoại sai, email sai, email có dấu, ngày sinh không ở quá khứ, mã loại tài khoản không tồn tại, CCCD lặp (mọi dòng lặp đều lỗi, I3).
 5. File mẫu: tiêu đề khớp hằng số của phần đọc file; cột CCCD, Điện thoại kiểu Text; sheet Hướng dẫn có mã loại tài khoản.
 6. File lỗi: đúng các dòng lỗi, giữ chữ gốc, có cột "Lý do lỗi".
 
@@ -381,13 +381,13 @@ Backend, test chậm (`*IT`, Testcontainers Postgres, MinIO có bucket `import`,
 7. Tải file 200 dòng (14 dòng lỗi) → lô `CHECKED`, 186 hợp lệ, 14 lỗi, `checked_rows` 200, có `checked_at`; ô sai lưu rỗng kèm lý do; file trong MinIO tên UUID.
 8. QT-13: CCCD ở lô đã gửi (phiếu Chờ duyệt, Bị từ chối) → lỗi ở lô mới; phiếu đó bị hủy → hợp lệ; CCCD ở lô nháp chưa gửi → hợp lệ (I1).
 9. Gửi: 2 lô nháp có chung 1 CCCD, gửi lô đầu thành công, gửi lô sau → 409, dòng đó thành `ERROR`, số đếm đúng (I2); 2 request gửi 2 lô đó cùng lúc → chỉ 1 lô giữ được CCCD (khóa advisory).
-10. Gửi thành công: phiếu `MO_TK_THEO_LO` Chờ duyệt, `import_batch_id` đúng, `account_id` rỗng, quy trình ở `review`, lô `SUBMITTED` có đơn vị đề nghị, lịch sử `SUBMITTED`, audit `CREATE`; gửi lần 2 → 409; người khác gửi → 403.
+10. Gửi thành công: phiếu `MO_TK_THEO_LO` Chờ duyệt, `import_batch_id` đúng, `account_id` rỗng, quy trình ở `review`, lô `SUBMITTED` có đơn vị đề nghị, lịch sử `SUBMITTED`, audit `CREATE`; gửi lần 2 → 409; 2 request gửi cùng một lô cùng lúc → 1 phiếu, lần kia 409, các dòng vẫn `VALID`; người khác gửi → 403.
 11. Duyệt: đủ khách hàng, tài khoản `ACTIVE` ở chi nhánh của phiếu, số tài khoản theo sequence, lịch sử trạng thái rỗng → Hoạt động có `ticket_id` và người duyệt, dòng `CREATED` có `account_id`, 1 outbox `TICKET_BATCH_APPROVED`, quy trình ở `mailSent`, API trả `APPROVED`, 2 key cache danh mục bị xóa sau commit. Cho câu tạo tài khoản lỗi → không khách, tài khoản nào; phiếu vẫn Chờ duyệt, task `review` còn.
 12. Trả về: thêm thẳng vào database 1 hồ sơ khách có CCCD của lô (giả lập phiếu lẻ lọt qua đúng lúc, vì I9 chặn tạo phiếu lẻ cho CCCD đang trong lô) rồi duyệt lô → dòng đó `EXCLUDED` kèm lý do, phiếu `REJECTED`, lịch sử `REJECTED` người làm rỗng, outbox `TICKET_REJECTED`, quy trình ở `revise`, không tạo khách, tài khoản nào; API trả `REJECTED`.
 13. Gửi lại: bỏ 2 dòng → `EXCLUDED`, phiếu Chờ duyệt, `submit_count` 2, quy trình ở `review`; danh sách rỗng được; bỏ hết → 409; phiếu không Bị từ chối → 409 (QT-11); duyệt sau đó tạo đúng số tài khoản còn lại.
 14. QT-01, QT-04 với phiếu lô: người tạo tự duyệt → 403; kiểm soát viên khác chi nhánh → 403.
 15. Hủy phiếu lô → không tạo gì; CCCD của lô dùng lại được ở lô mới.
-16. Mail (Kafka của Testcontainers, `JavaMailSender` thay bằng mock): duyệt → mỗi khách 1 mail, người tạo 1 mail tổng kết, mọi dòng có `mail_sent_at`, phiếu Hoàn tất; mail lỗi ở khách thứ 3 → lần thử lại chỉ gửi từ khách thứ 3; từ chối → người tạo nhận mail kèm lý do; trả về → mail kèm danh sách dòng hỏng.
+16. Mail (Kafka của Testcontainers, `JavaMailSender` thay bằng mock): duyệt → mỗi khách 1 mail, người tạo 1 mail tổng kết, mọi dòng có `mail_sent_at`, phiếu Hoàn tất; mail lỗi ở khách thứ 3 → lần thử lại chỉ gửi từ khách thứ 3; địa chỉ của một khách bị từ chối → khách khác vẫn có mail, mail tổng kết nêu số dòng, phiếu Hoàn tất; từ chối → người tạo nhận mail kèm lý do; trả về → mail kèm danh sách dòng hỏng.
 17. `ticket` với phiếu lô: danh sách, Chờ duyệt có tên file, số dòng; lọc `customerId`, `accountId`, `requestingUnit` ra phiếu lô; chi tiết tài khoản mở theo lô có Mở bởi, Duyệt mở bởi; mô tả audit không lỗi; `edit-data`, PUT với phiếu lô → 400; `customer-check` với CCCD trong lô chưa xử lý xong → `IN_BATCH`.
 18. Khởi động lại: lô `CHECKING` có sẵn trong database → sau khi app khởi động là `FAILED`.
 19. Lô 1.000 dòng kiểm tra xong và duyệt xong trên Postgres của Testcontainers (đo tay một lần; không đặt ngưỡng thời gian cứng trong test).

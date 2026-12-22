@@ -12,6 +12,8 @@ import lombok.Setter;
 public class BatchMailRow {
 
     private Long rowId;
+    /** Số dòng trong file Excel, để báo người tạo dòng nào có địa chỉ bị từ chối. */
+    private Integer rowNumber;
     private String customerName;
     private String customerEmail;
     private String accountNumber;

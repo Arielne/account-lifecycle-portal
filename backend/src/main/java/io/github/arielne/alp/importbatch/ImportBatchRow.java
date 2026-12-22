@@ -5,8 +5,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * Một lô kèm người tải lên và phiếu lô (nếu đã gửi), đọc chéo employee, ticket (ImportBatchMapper.findBatch,
- * lockBatch). ticketId rỗng khi lô chưa gửi.
+ * Một lô kèm người tải lên và phiếu lô (nếu đã gửi), đọc chéo employee, ticket (ImportBatchMapper.findBatch).
+ * ticketId rỗng khi lô chưa gửi.
  */
 @Getter
 @Setter

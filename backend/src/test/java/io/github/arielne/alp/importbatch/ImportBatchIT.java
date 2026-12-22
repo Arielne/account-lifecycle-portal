@@ -21,6 +21,8 @@ import io.github.arielne.alp.RedisTestcontainersConfiguration;
 import io.github.arielne.alp.catalog.CatalogCacheConfig;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -314,6 +316,34 @@ class ImportBatchIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].cccd").value(matchesPattern("0996\\*{4}\\d{4}")));
         mockMvc.perform(get("/api/imports/" + batchId + "/file").with(checker())).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Test 10: 2 request gửi cùng một lô cùng lúc thì 1 lần được, lần kia 409 kèm mã phiếu; các dòng vẫn"
+            + " hợp lệ, chỉ có 1 phiếu")
+    void submittingSameBatchTwiceAtOnceKeepsRows() throws Exception {
+        // Chuẩn bị
+        long batchId = uploadChecked(file(List.<Object[]>of(newRow(), newRow())));
+
+        // Chạy
+        List<MvcResult> results = submitTwiceWhileLocked(batchId);
+
+        // Kiểm tra kết quả
+        MvcResult rejected = results.get(0);
+        MvcResult accepted = results.get(1);
+        if (rejected.getResponse().getStatus() == 200) {
+            rejected = results.get(1);
+            accepted = results.get(0);
+        }
+        assertEquals(200, accepted.getResponse().getStatus(), body(accepted));
+        assertEquals(409, rejected.getResponse().getStatus(), body(rejected));
+        String ticketCode = JsonPath.read(body(accepted), "$.ticketCode");
+        assertEquals("Lô này đã gửi thành phiếu " + ticketCode, message(rejected));
+        assertEquals("VALID", rowResult(batchId, 2));
+        assertEquals("VALID", rowResult(batchId, 3));
+        assertEquals(1, count("SELECT count(*) FROM app.import_batch WHERE id = ? AND status = 'SUBMITTED'"
+                + " AND valid_rows = 2 AND error_rows = 0", batchId));
+        assertEquals(1, count("SELECT count(*) FROM app.ticket WHERE import_batch_id = ?", batchId));
     }
 
     @Test
@@ -693,6 +723,43 @@ class ImportBatchIT {
             return results;
         } finally {
             executor.shutdown();
+        }
+    }
+
+    /**
+     * Gửi một lô 2 lần từ 2 thread. Test giữ khóa dòng lô cho tới khi cả 2 request cùng đứng chờ khóa đó rồi mới nhả,
+     * nên lần nào chạy 2 request cũng chạm nhau, không phụ thuộc máy nhanh hay chậm.
+     */
+    private List<MvcResult> submitTwiceWhileLocked(long batchId) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try (Connection lockHolder = jdbcTemplate.getDataSource().getConnection();
+                Statement statement = lockHolder.createStatement()) {
+            lockHolder.setAutoCommit(false);
+            statement.execute("SELECT id FROM app.import_batch WHERE id = " + batchId + " FOR UPDATE");
+            List<Future<MvcResult>> futures = new ArrayList<>();
+            for (int time = 1; time <= 2; time++) {
+                futures.add(executor.submit(() -> submit(batchId, maker())));
+            }
+            waitForBlockedRequests(2);
+            lockHolder.commit();
+            List<MvcResult> results = new ArrayList<>();
+            for (Future<MvcResult> future : futures) {
+                results.add(future.get());
+            }
+            return results;
+        } finally {
+            executor.shutdown();
+        }
+    }
+
+    /** Chờ tới khi có đủ số kết nối đang đứng chờ khóa của Postgres. */
+    private void waitForBlockedRequests(int expected) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + MAX_WAIT_MILLIS;
+        while (count("SELECT count(*) FROM pg_locks WHERE NOT granted") < expected) {
+            if (System.currentTimeMillis() > deadline) {
+                fail("Hết " + MAX_WAIT_MILLIS / 1000 + " giây mà chưa đủ " + expected + " request đứng chờ khóa");
+            }
+            Thread.sleep(50);
         }
     }
 

@@ -36,7 +36,7 @@
 
     <!-- Họ tên, email lấy ở dòng của lô: hồ sơ khách được tạo đúng từ các cột này (spec import mục 8.1). -->
     <select id="findBatchMailRows" resultType="BatchMailRow">
-        SELECT r.id AS row_id, r.full_name AS customer_name, r.email AS customer_email, a.account_number,
+        SELECT r.id AS row_id, r.row_number, r.full_name AS customer_name, r.email AS customer_email, a.account_number,
                t.name AS account_type_name
         FROM app.import_batch_row r
         JOIN app.account a ON a.id = r.account_id
