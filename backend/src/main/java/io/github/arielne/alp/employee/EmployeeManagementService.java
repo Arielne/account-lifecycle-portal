@@ -6,6 +6,7 @@ import io.github.arielne.alp.common.Audited;
 import io.github.arielne.alp.common.BusinessException;
 import io.github.arielne.alp.common.OutboxEvents;
 import io.github.arielne.alp.common.OutboxWriter;
+import jakarta.ws.rs.ProcessingException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,9 +28,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Nghiệp vụ màn Nhân viên (CN-22, spec admin mục 6): danh sách kèm role, thêm, sửa hồ sơ, gán chi nhánh,
  * gán role, khóa, mở khóa. Hồ sơ nằm ở bảng employee; tài khoản và role nằm ở KeyCloak (qua KeycloakUserClient).
  * Không có transaction chung giữa KeyCloak và database: mỗi thao tác ghi database trong transaction,
- * KeyCloak lỗi thì ném lỗi để transaction hủy. Đổi gì trên KeyCloak xong thì đăng ký việc làm ngược lại
- * (undoOnRollback): transaction hủy ở bước sau (lưu hồ sơ, gọi KeyCloak lần nữa, ghi audit, commit)
- * thì KeyCloak được trả về như cũ.
+ * KeyCloak lỗi thì ném lỗi để transaction hủy. Đổi gì trên KeyCloak cũng kèm việc làm ngược lại (changeKeycloak):
+ * transaction hủy ở bước sau (lưu hồ sơ, gọi KeyCloak lần nữa, ghi audit, commit) thì KeyCloak được trả về như cũ.
  * Mỗi thao tác ghi audit log (CN-26) qua @Audited và AuditNote.
  */
 @Service
@@ -45,8 +45,17 @@ public class EmployeeManagementService {
     private final OutboxWriter outboxWriter;
     private final AuditNote auditNote;
 
+    /**
+     * KeyCloak không trả lời thì báo lỗi ngay (503). Controller gọi trước mọi thao tác ghi, khi chưa có transaction:
+     * transaction giữ một kết nối database, để nó chờ KeyCloak thì người dùng khác hết kết nối.
+     */
+    public void checkKeycloakAvailable() {
+        keycloakUserClient.checkAvailable();
+    }
+
     /** Mọi nhân viên kèm role: 3 lần gọi KeyCloak (mỗi role một lần) rồi ghép theo keycloak_id. Không lưu bản sao role. */
     public List<EmployeeListItem> findAll() {
+        keycloakUserClient.checkAvailable();
         Map<String, Set<String>> userIdsByRole = new HashMap<>();
         for (String role : AppRoles.ALL) {
             userIdsByRole.put(role, keycloakUserClient.findUserIdsWithRole(role));
@@ -110,8 +119,8 @@ public class EmployeeManagementService {
             String keycloakId = employee.getKeycloakId();
             String oldEmail = employee.getEmail();
             NameParts oldName = NameParts.fromFullName(employee.getFullName());
-            keycloakUserClient.updateUser(keycloakId, email, name);
-            undoOnRollback("trả user " + keycloakId + " về email " + oldEmail + ", họ tên " + employee.getFullName(),
+            changeKeycloak(() -> keycloakUserClient.updateUser(keycloakId, email, name),
+                    "trả user " + keycloakId + " về email " + oldEmail + ", họ tên " + employee.getFullName(),
                     () -> keycloakUserClient.updateUser(keycloakId, oldEmail, oldName));
         }
         employee.setEmail(email);
@@ -128,8 +137,9 @@ public class EmployeeManagementService {
     @Transactional
     @Audited(action = "ASSIGN_ROLE", objectType = "EMPLOYEE")
     public void assignRoles(Long id, List<String> requestedRoles, String currentKeycloakId) {
-        Employee employee = findExisting(id);
+        Employee employee = lockWithAdmin(id, currentKeycloakId);
         checkNotSelf(employee, currentKeycloakId, "Không thể tự đổi role của chính mình");
+        checkStillAdmin(currentKeycloakId);
         List<String> newRoles = normalizeRoles(requestedRoles);
         checkAdminNotCombined(newRoles);
         checkBranchForRoles(employee.getBranchId(), newRoles);
@@ -139,11 +149,11 @@ public class EmployeeManagementService {
         List<String> rolesToRemove = rolesNotIn(currentRoles, newRoles);
         checkNoOpenTicketsWhenRemovingMaker(employee, rolesToRemove);
         String keycloakId = employee.getKeycloakId();
-        keycloakUserClient.addRoles(keycloakId, rolesToAdd);
-        undoOnRollback("bỏ role " + rolesToAdd + " vừa thêm của user " + keycloakId,
+        changeKeycloak(() -> keycloakUserClient.addRoles(keycloakId, rolesToAdd),
+                "bỏ role " + rolesToAdd + " vừa thêm của user " + keycloakId,
                 () -> keycloakUserClient.removeRoles(keycloakId, rolesToAdd));
-        keycloakUserClient.removeRoles(keycloakId, rolesToRemove);
-        undoOnRollback("thêm lại role " + rolesToRemove + " vừa bỏ của user " + keycloakId,
+        changeKeycloak(() -> keycloakUserClient.removeRoles(keycloakId, rolesToRemove),
+                "thêm lại role " + rolesToRemove + " vừa bỏ của user " + keycloakId,
                 () -> keycloakUserClient.addRoles(keycloakId, rolesToRemove));
         if (!rolesToRemove.isEmpty()) {
             // Lấy thời điểm sau khi KeyCloak đã bỏ role: phiên nào bắt đầu trước đó (kể cả đăng nhập xen giữa)
@@ -154,7 +164,8 @@ public class EmployeeManagementService {
         auditNote.setObjectId(employee.getEmail());
         auditNote.addChangeIfDifferent("Role", AppRoles.labels(currentRoles), AppRoles.labels(newRoles));
         auditNote.setDescription(describeRoleChange(rolesToAdd, rolesToRemove));
-        if (currentRoles.isEmpty()) {
+        // Người đang bị khóa chưa đăng nhập được, nên không gửi mail "đã được kích hoạt".
+        if (currentRoles.isEmpty() && ACTIVE.equals(employee.getStatus())) {
             writeActivationEvent(employee, newRoles);
         }
     }
@@ -195,17 +206,21 @@ public class EmployeeManagementService {
      * Thu hồi luôn phiên đang mở của app: mở khóa trước khi người đó gọi API thì phiên cũ cũng không dùng lại được.
      * Đăng xuất trên KeyCloak lỗi thì chỉ ghi log, không hủy việc khóa: tài khoản đã tắt nên KeyCloak không cho
      * đăng nhập lại, kể cả bằng phiên SSO còn lại, và phiên của app đã bị thu hồi.
+     * Đã bị khóa từ trước (Admin khác vừa khóa, bảng trên màn hình còn cũ) thì 409, không ghi thêm dòng audit.
      */
     @Transactional
     @Audited(action = "LOCK", objectType = "EMPLOYEE")
     public void lock(Long id, String currentKeycloakId) {
-        Employee employee = findExisting(id);
+        Employee employee = lockWithAdmin(id, currentKeycloakId);
         checkNotSelf(employee, currentKeycloakId, "Không thể tự khóa chính mình");
-        employeeMapper.updateStatus(id, LOCKED);
+        checkStillAdmin(currentKeycloakId);
+        if (employeeMapper.updateStatus(id, LOCKED) == 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, employee.getFullName() + " đã bị khóa từ trước");
+        }
         employeeMapper.updateSessionsInvalidBefore(id, OffsetDateTime.now());
         String keycloakId = employee.getKeycloakId();
-        keycloakUserClient.setEnabled(keycloakId, false);
-        undoOnRollback("bật lại user " + keycloakId, () -> keycloakUserClient.setEnabled(keycloakId, true));
+        changeKeycloak(() -> keycloakUserClient.setEnabled(keycloakId, false), "bật lại user " + keycloakId,
+                () -> keycloakUserClient.setEnabled(keycloakId, true));
         try {
             keycloakUserClient.logout(keycloakId);
         } catch (RuntimeException exception) {
@@ -217,15 +232,17 @@ public class EmployeeManagementService {
         auditNote.setDescription(employee.getFullName());
     }
 
-    /** Mở khóa: hồ sơ ACTIVE, bật lại tài khoản trên KeyCloak. */
+    /** Mở khóa: hồ sơ ACTIVE, bật lại tài khoản trên KeyCloak. Đang không bị khóa thì 409, như lock. */
     @Transactional
     @Audited(action = "UNLOCK", objectType = "EMPLOYEE")
     public void unlock(Long id) {
         Employee employee = findExisting(id);
-        employeeMapper.updateStatus(id, ACTIVE);
+        if (employeeMapper.updateStatus(id, ACTIVE) == 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, employee.getFullName() + " đang không bị khóa");
+        }
         String keycloakId = employee.getKeycloakId();
-        keycloakUserClient.setEnabled(keycloakId, true);
-        undoOnRollback("tắt lại user " + keycloakId, () -> keycloakUserClient.setEnabled(keycloakId, false));
+        changeKeycloak(() -> keycloakUserClient.setEnabled(keycloakId, true), "tắt lại user " + keycloakId,
+                () -> keycloakUserClient.setEnabled(keycloakId, false));
 
         auditNote.setObjectId(employee.getEmail());
         auditNote.setDescription(employee.getFullName());
@@ -237,6 +254,41 @@ public class EmployeeManagementService {
             throw new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy nhân viên");
         }
         return employee;
+    }
+
+    /**
+     * Khóa dòng của người bị thao tác và của Admin đang thao tác, rồi mới đọc hồ sơ. Hai Admin khóa nhau, hoặc bỏ role
+     * Admin của nhau, đúng cùng lúc thì người sau chờ người trước xong rồi dừng ở checkStillAdmin; không chờ thì cả hai
+     * đều xong và hệ thống không còn Admin nào. Người bị bỏ role Giao dịch viên đang tạo phiếu dở thì cũng chờ phiếu
+     * lưu xong rồi mới đếm phiếu (EmployeeService.isSessionRevokedForNewTicket).
+     */
+    private Employee lockWithAdmin(Long id, String currentKeycloakId) {
+        employeeMapper.lockWithAdmin(id, currentKeycloakId);
+        return findExisting(id);
+    }
+
+    /** Admin đang thao tác vừa bị Admin khác khóa hoặc bỏ role trong lúc chờ (lockWithAdmin) thì 409. */
+    private void checkStillAdmin(String currentKeycloakId) {
+        Employee admin = employeeMapper.findByKeycloakId(currentKeycloakId);
+        boolean locked = admin != null && LOCKED.equals(admin.getStatus());
+        if (locked || !keycloakUserClient.findAppRoles(currentKeycloakId).contains("ADMIN")) {
+            throw new BusinessException(HttpStatus.CONFLICT,
+                    "Bạn vừa bị khóa hoặc bỏ role Admin, nên thao tác này không được thực hiện");
+        }
+    }
+
+    /**
+     * Ghi lên KeyCloak kèm việc làm ngược lại khi transaction bị hủy. Hết giờ chờ (ProcessingException) thì không rõ
+     * KeyCloak đã ghi hay chưa, nên cũng làm ngược lại; KeyCloak từ chối thì chưa có gì đổi, không cần làm ngược lại.
+     */
+    private void changeKeycloak(Runnable change, String undoDescription, Runnable undo) {
+        try {
+            change.run();
+        } catch (ProcessingException exception) {
+            undoOnRollback(undoDescription, undo);
+            throw exception;
+        }
+        undoOnRollback(undoDescription, undo);
     }
 
     /**

@@ -1,6 +1,7 @@
 package io.github.arielne.alp.ticket;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -40,6 +41,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
@@ -211,6 +213,65 @@ class TicketReviewIT {
     }
 
     @Test
+    @DisplayName("Test 12: không ghi được sự kiện gửi mail lúc duyệt thì mọi thứ bị hủy: phiếu vẫn Chờ duyệt, tài khoản"
+            + " giữ trạng thái cũ, bước duyệt vẫn còn")
+    void approveRollsBackWhenMailEventCannotBeSaved() throws Exception {
+        // Chuẩn bị: database không nhận sự kiện của đúng phiếu này. Sự kiện được ghi ở bước cuối của quy trình, sau
+        // khi phiếu và tài khoản đã đổi trạng thái.
+        String accountNumber = createAccount(createCustomer(), "ACTIVE", "2024-01-10");
+        long ticketId = createTicket(blockJson(accountNumber));
+        jdbcTemplate.execute("ALTER TABLE app.outbox_event ADD CONSTRAINT ck_test_refuse_event"
+                + " CHECK (aggregate_id <> '" + ticketId + "') NOT VALID");
+
+        // Chạy
+        try {
+            mockMvc.perform(post("/api/tickets/" + ticketId + "/approve").with(checker()).with(csrf()))
+                    .andExpect(status().isInternalServerError());
+        } finally {
+            jdbcTemplate.execute("ALTER TABLE app.outbox_event DROP CONSTRAINT ck_test_refuse_event");
+        }
+
+        // Kiểm tra kết quả
+        assertEquals("PENDING_APPROVAL", jdbcTemplate.queryForObject(
+                "SELECT status FROM app.ticket WHERE id = ? AND reviewed_by IS NULL", String.class, ticketId));
+        assertEquals("ACTIVE", jdbcTemplate.queryForObject(
+                "SELECT status FROM app.account WHERE account_number = ?", String.class, accountNumber));
+        assertEquals(0, count("SELECT count(*) FROM app.account_status_history WHERE ticket_id = ?", ticketId));
+        assertEquals(0, count("SELECT count(*) FROM app.ticket_history WHERE ticket_id = ? AND action = 'APPROVED'",
+                ticketId));
+        // Duyệt lại được: quy trình vẫn ở bước duyệt
+        mockMvc.perform(post("/api/tickets/" + ticketId + "/approve").with(checker()).with(csrf()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("QT-06, test 6: JSON danh sách, chi tiết, Chờ duyệt, kiểm tài khoản không có CCCD, điện thoại, email"
+            + " đầy đủ của khách")
+    void ticketJsonHidesPersonalData() throws Exception {
+        // Chuẩn bị: phiếu mở tài khoản cho khách mới; khách đó có thêm một tài khoản đang hoạt động
+        String cccd = newCccd();
+        long ticketId = createTicket(newCustomerJson(cccd));
+        Long customerId = jdbcTemplate.queryForObject("SELECT id FROM app.customer WHERE cccd = ?", Long.class, cccd);
+        String accountNumber = createAccount(customerId, "ACTIVE", "2024-01-10");
+
+        // Chạy
+        List<String> bodies = List.of(
+                jsonOf(get("/api/tickets").param("customerId", customerId.toString()), maker()),
+                jsonOf(get("/api/tickets/" + ticketId), checker()),
+                jsonOf(get("/api/tickets/pending-review"), checker()),
+                jsonOf(get("/api/tickets/eligibility").param("type", "PHONG_TOA").param("accountNumber", accountNumber),
+                        maker()));
+
+        // Kiểm tra kết quả: có tên khách (đúng dòng cần kiểm), không có 3 giá trị phải che
+        for (String body : bodies) {
+            assertTrue(body.contains("Lê Văn Duyệt"), body);
+            for (String hidden : List.of(cccd, "0900000003", "khach.duyet@nhdemo.local")) {
+                assertFalse(body.contains(hidden), body);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("QT-11, test 13: 2 kiểm soát viên cùng duyệt một phiếu thì 1 thành công, 1 nhận 409; chỉ 1 dòng outbox")
     void concurrentApprovalsLetOnlyOneWin() throws Exception {
         // Chuẩn bị: thêm kiểm soát viên thứ 2 cùng chi nhánh
@@ -348,6 +409,11 @@ class TicketReviewIT {
         } finally {
             executor.shutdown();
         }
+    }
+
+    private String jsonOf(MockHttpServletRequestBuilder request, RequestPostProcessor user) throws Exception {
+        return mockMvc.perform(request.with(user)).andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
     /** Giao dịch viên tạo phiếu qua API thật, trả id phiếu. */

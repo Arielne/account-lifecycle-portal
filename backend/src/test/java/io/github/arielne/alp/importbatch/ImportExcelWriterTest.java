@@ -68,7 +68,8 @@ class ImportExcelWriterTest {
                 .build();
 
         // Chạy
-        byte[] errorFile = writer.errorFile(original, Map.of(3, "Số CCCD phải đủ 12 chữ số", 4, "Lý do khác"));
+        byte[] errorFile = writer.errorFile(reader.readRows(original),
+                Map.of(3, "Số CCCD phải đủ 12 chữ số", 4, "Lý do khác"));
 
         // Kiểm tra kết quả
         try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(errorFile))) {

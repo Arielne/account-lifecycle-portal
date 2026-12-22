@@ -320,7 +320,7 @@ public class TicketService {
 
     /** Người tạo chưa có chi nhánh thì 409 (bình thường không xảy ra: Admin chỉ gán MAKER khi đã có chi nhánh). */
     private CurrentEmployee currentEmployeeWithBranch() {
-        CurrentEmployee employee = currentEmployeeService.get();
+        CurrentEmployee employee = currentEmployeeService.getForNewTicket();
         if (employee.branchId() == null) {
             throw new BusinessException(HttpStatus.CONFLICT, "Bạn chưa được gán chi nhánh nên chưa tạo được phiếu");
         }

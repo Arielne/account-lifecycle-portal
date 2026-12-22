@@ -198,7 +198,8 @@ public class ImportBatchService {
             throw new BusinessException(HttpStatus.CONFLICT, "Lô không có dòng lỗi");
         }
         byte[] original = fileStorage.read(bucket, batch.getStorageKey());
-        return new ImportFileContent(errorFileName(batch.getFileName()), excelWriter.errorFile(original, reasons));
+        return new ImportFileContent(errorFileName(batch.getFileName()),
+                excelWriter.errorFile(fileReader.readRows(original), reasons));
     }
 
     /** File gốc của lô (QT-10), cùng quyền xem như lô (I10). */

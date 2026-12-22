@@ -3,9 +3,9 @@ package io.github.arielne.alp.ticket;
 import io.github.arielne.alp.auth.CurrentEmployee;
 import io.github.arielne.alp.auth.CurrentEmployeeService;
 import io.github.arielne.alp.common.BusinessException;
+import io.github.arielne.alp.common.DateFilters;
 import io.github.arielne.alp.common.PersonalDataMasker;
 import io.github.arielne.alp.common.TextNormalizer;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 public class TicketQueryService {
 
     private static final int PAGE_SIZE = 10;
-    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final TicketMapper ticketMapper;
     private final TicketAttachmentService attachmentService;
@@ -51,10 +50,7 @@ public class TicketQueryService {
         return counts;
     }
 
-    /**
-     * Khoảng ngày theo giờ Việt Nam (D8): từ 0 giờ ngày đầu tới trước 0 giờ ngày sau ngày cuối. So thẳng ngày với
-     * created_at (giờ UTC) thì phiếu tạo từ 0 giờ tới 7 giờ sáng bị tính sang ngày trước. Trang nhỏ hơn 1 là trang 1.
-     */
+    /** Khoảng ngày theo giờ Việt Nam (D8, xem DateFilters). Trang nhỏ hơn 1 là trang 1. */
     private TicketListFilter toFilter(TicketListQuery query) {
         TicketListFilter filter = new TicketListFilter();
         filter.setStatuses(toStatusCodes(query.statuses()));
@@ -65,12 +61,8 @@ public class TicketQueryService {
             filter.setType(query.type().name());
         }
         filter.setBranchId(query.branchId());
-        if (query.createdFrom() != null) {
-            filter.setCreatedFrom(query.createdFrom().atStartOfDay(VIETNAM).toOffsetDateTime());
-        }
-        if (query.createdTo() != null) {
-            filter.setCreatedBefore(query.createdTo().plusDays(1).atStartOfDay(VIETNAM).toOffsetDateTime());
-        }
+        filter.setCreatedFrom(DateFilters.startOf(query.createdFrom()));
+        filter.setCreatedBefore(DateFilters.endOf(query.createdTo()));
         filter.setAccountId(query.accountId());
         filter.setCustomerId(query.customerId());
         if (query.requestingUnit() != null && !query.requestingUnit().isBlank()) {

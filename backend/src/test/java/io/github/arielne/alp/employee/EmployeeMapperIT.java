@@ -111,6 +111,24 @@ class EmployeeMapperIT {
     }
 
     @Test
+    @DisplayName("updateStatus báo số dòng đã đổi: khóa người đang bị khóa thì 0; các câu khóa dòng trả đúng hồ sơ")
+    void statusChangeCountAndRowLocks() {
+        // Chuẩn bị: người bị khóa và Admin thao tác
+        String adminKeycloakId = "0a1b2c3d-0000-4000-8000-000000000097";
+        employeeMapper.upsertFromLogin(KEYCLOAK_ID, "an.nv@nhdemo.local", "Nguyễn Văn An");
+        employeeMapper.upsertFromLogin(adminKeycloakId, "admin.test@nhdemo.local", "Admin Test");
+        Long id = employeeMapper.findByKeycloakId(KEYCLOAK_ID).getId();
+        Long adminId = employeeMapper.findByKeycloakId(adminKeycloakId).getId();
+
+        // Chạy, kiểm tra kết quả
+        assertEquals(1, employeeMapper.updateStatus(id, "LOCKED"));
+        assertEquals(0, employeeMapper.updateStatus(id, "LOCKED"));
+        assertEquals(1, employeeMapper.updateStatus(id, "ACTIVE"));
+        assertEquals(List.of(id, adminId), employeeMapper.lockWithAdmin(id, adminKeycloakId));
+        assertEquals(List.of(id), employeeMapper.holdByKeycloakId(KEYCLOAK_ID));
+    }
+
+    @Test
     @DisplayName("updateSessionsInvalidBefore lưu mốc thu hồi phiên; hồ sơ mới thì mốc này rỗng")
     void updateSessionsInvalidBefore() {
         // Chuẩn bị: hồ sơ vừa đăng nhập lần đầu, chưa bị thu hồi phiên lần nào

@@ -4,14 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.arielne.alp.auth.CurrentEmployee;
 import io.github.arielne.alp.auth.CurrentEmployeeService;
+import io.github.arielne.alp.common.BusinessException;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 
 /**
  * Test nhanh cho chi tiết phiếu và Tất cả phiếu: cờ nút Duyệt, Từ chối (spec phiếu mục 8.3; người tạo thấy nút khóa
@@ -175,6 +179,20 @@ class TicketQueryServiceTest {
                 List.copyOf(page.statusCounts().keySet()));
         assertEquals(3L, page.statusCounts().get("PENDING_APPROVAL"));
         assertEquals(0L, page.statusCounts().get("CANCELLED"));
+    }
+
+    @Test
+    @DisplayName("Tất cả phiếu lọc theo ngày quá xa (năm 999999999): báo 400, không đọc database")
+    void farDateIsRejected() {
+        // Chuẩn bị
+        TicketListQuery query = new TicketListQuery(null, null, null, null, null, LocalDate.MAX, null, null, null, 1);
+
+        // Chạy
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.findPage(query));
+
+        // Kiểm tra kết quả
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+        verify(ticketMapper, never()).findPage(any());
     }
 
     private TicketDetailRow row(String status, String creatorKeycloakId, Long branchId) {

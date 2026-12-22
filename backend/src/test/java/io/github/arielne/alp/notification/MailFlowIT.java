@@ -274,6 +274,7 @@ class MailFlowIT {
         String email = "moi" + SEQUENCE.incrementAndGet() + "@nhdemo.local";
         long employeeId = createEmployee(keycloakId, email);
         when(keycloakUserClient.findAppRoles(keycloakId)).thenReturn(List.of());
+        when(keycloakUserClient.findAppRoles(ADMIN_KEYCLOAK_ID)).thenReturn(List.of("ADMIN"));
 
         // Chạy
         mockMvc.perform(put("/api/employees/" + employeeId + "/roles").with(admin()).with(csrf())

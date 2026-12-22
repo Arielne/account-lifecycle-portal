@@ -3,7 +3,7 @@ package io.github.arielne.alp.audit;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.arielne.alp.common.AuditChange;
-import java.time.ZoneId;
+import io.github.arielne.alp.common.DateFilters;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,6 @@ public class AuditLogService {
 
     private static final int PAGE_SIZE = 10;
     // Khoảng thời gian người dùng chọn là ngày theo giờ Việt Nam; cột occurred_at lưu kèm múi giờ.
-    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final AuditLogMapper auditLogMapper;
     private final ObjectMapper objectMapper;
@@ -54,12 +53,8 @@ public class AuditLogService {
         AuditLogFilter filter = new AuditLogFilter();
         filter.setEmployeeId(query.employeeId());
         filter.setSystemOnly(Boolean.TRUE.equals(query.system()));
-        if (query.from() != null) {
-            filter.setFromTime(query.from().atStartOfDay(VIETNAM).toOffsetDateTime());
-        }
-        if (query.to() != null) {
-            filter.setToTime(query.to().plusDays(1).atStartOfDay(VIETNAM).toOffsetDateTime());
-        }
+        filter.setFromTime(DateFilters.startOf(query.from()));
+        filter.setToTime(DateFilters.endOf(query.to()));
         filter.setAction(emptyToNull(query.action()));
         filter.setObjectType(emptyToNull(query.objectType()));
         int page = 1;

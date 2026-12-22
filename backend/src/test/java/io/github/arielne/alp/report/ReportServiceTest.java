@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.arielne.alp.account.AccountStatus;
@@ -32,6 +33,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 
@@ -79,6 +81,24 @@ class ReportServiceTest {
                 exception.getMessage());
         verify(reportMapper, never()).findAccounts(anyList(), any(), any(), any(), any(), any());
         verify(pdfReportRenderer, never()).render(any(), any(), anyList());
+    }
+
+    @Test
+    @DisplayName("Khoảng ngày của cả 3 báo cáo ngoài năm 1900–2100: 400, không đọc database")
+    void farDatesAreRejected() {
+        // Chạy
+        List<Executable> previews = List.of(
+                () -> reportService.previewAccounts(
+                        new AccountReportFilter(null, null, LocalDate.of(1, 1, 1), null, null)),
+                () -> reportService.previewDormantAccounts(new DormantReportFilter(null, null, null, LocalDate.MAX)),
+                () -> reportService.previewApprovedTickets(
+                        new ApprovedTicketReportFilter(LocalDate.of(2026, 1, 1), LocalDate.MAX, null, null)));
+
+        // Kiểm tra kết quả
+        for (Executable preview : previews) {
+            assertEquals(HttpStatus.BAD_REQUEST, assertThrows(BusinessException.class, preview).getStatus());
+        }
+        verifyNoInteractions(reportMapper);
     }
 
     @Test

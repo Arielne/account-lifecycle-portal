@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.arielne.alp.common.BusinessException;
+import io.github.arielne.alp.common.TextNormalizer;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -114,29 +115,127 @@ class ImportFileReaderTest {
     @DisplayName("Test 3: ô số ghi đủ chữ số và đánh dấu là ô số; ô ngày đọc ra ngày; ô công thức lấy giá trị đã tính")
     void readsCellValues() throws Exception {
         // Chuẩn bị
-        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
-            Row row = workbook.createSheet().createRow(0);
-            row.createCell(0).setCellValue(79090000001d);
+        byte[] file;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(
+                ImportTestFiles.withHeaders().row("Nguyễn Văn An").build()))) {
+            Row row = workbook.getSheetAt(0).getRow(1);
+            row.createCell(3).setCellValue(79090000001d);
             Cell date = row.createCell(1);
             date.setCellValue(LocalDate.of(1990, 3, 15));
             date.setCellStyle(dateStyle(workbook));
             Cell formula = row.createCell(2);
             formula.setCellFormula("\"Nam\"");
-            workbook.getCreationHelper().createFormulaEvaluator().evaluateFormulaCell(formula);
+            Cell sum = row.createCell(6);
+            sum.setCellFormula("900000000+1234567");
+            Cell brokenFormula = row.createCell(7);
+            brokenFormula.setCellFormula("1/0");
+            workbook.getCreationHelper().createFormulaEvaluator().evaluateAll();
+            row.createCell(8).setCellValue(true);
+            file = toBytes(workbook);
+        }
 
-            // Chạy
-            ImportCell number = ImportFileReader.toCell(row.getCell(0));
-            ImportCell dateCell = ImportFileReader.toCell(row.getCell(1));
-            ImportCell formulaCell = ImportFileReader.toCell(row.getCell(2));
+        // Chạy
+        ImportSourceRow row = reader.readRows(file).getFirst();
 
-            // Kiểm tra kết quả
-            assertEquals("79090000001", number.text());
-            assertTrue(number.numeric());
-            assertEquals(LocalDate.of(1990, 3, 15), dateCell.date());
-            assertEquals("15/03/1990", dateCell.text());
-            assertEquals("Nam", formulaCell.text());
-            assertFalse(formulaCell.numeric());
-            assertTrue(ImportFileReader.toCell(null).isBlank());
+        // Kiểm tra kết quả
+        assertEquals("Nguyễn Văn An", row.cell(0).text());
+        assertEquals("79090000001", row.cell(3).text());
+        assertTrue(row.cell(3).numeric());
+        assertEquals(LocalDate.of(1990, 3, 15), row.cell(1).date());
+        assertEquals("15/03/1990", row.cell(1).text());
+        assertEquals("Nam", row.cell(2).text());
+        assertFalse(row.cell(2).numeric());
+        assertEquals("901234567", row.cell(6).text());
+        assertTrue(row.cell(7).isBlank());
+        assertEquals("TRUE", row.cell(8).text());
+        assertTrue(row.cell(9).isBlank());
+    }
+
+    @Test
+    @DisplayName("File đếm ngày từ năm 1904 (Excel cũ trên máy Mac) vẫn ra đúng ngày")
+    void readsDatesOfOldMacFiles() throws Exception {
+        // Chuẩn bị
+        byte[] file;
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(
+                ImportTestFiles.withHeaders().row("Nguyễn Văn An").build()))) {
+            workbook.getCTWorkbook().addNewWorkbookPr().setDate1904(true);
+            Cell date = workbook.getSheetAt(0).getRow(1).createCell(1);
+            date.setCellValue(LocalDate.of(1990, 3, 15));
+            date.setCellStyle(dateStyle(workbook));
+            file = toBytes(workbook);
+        }
+
+        // Chạy
+        ImportSourceRow row = reader.readRows(file).getFirst();
+
+        // Kiểm tra kết quả
+        assertEquals(LocalDate.of(1990, 3, 15), row.cell(1).date());
+    }
+
+    @Test
+    @DisplayName("Ký tự rỗng, xuống dòng và khoảng trắng không ngắt trong ô thành khoảng trắng thường; ô chữ ghi thẳng"
+            + " trong sheet và dòng, ô không ghi vị trí vẫn đọc đúng")
+    void cleansUnusualCharacters() {
+        // Chuẩn bị: _x0000_ là cách file .xlsx ghi ký tự rỗng, _x005F_ là dấu gạch dưới
+        String nonBreakingSpace = "\u00A0";
+        byte[] file = ImportTestFiles.withSheetXml("""
+                <row><c t="inlineStr"><is><t>Nguyễn_x0000_Văn</t></is></c>
+                <c t="str"><v>15/03/1990</v></c>
+                <c/><c r="D2" t="inlineStr"><is><r><t>0790900</t></r><r><t>00001%s</t></r>
+                <rPh><t>phiên âm</t></rPh></is></c>
+                <c r="I2" t="inlineStr"><is><t>12 Lê Lợi_x000D_
+                Quận 1</t></is></c><c t="inlineStr"><is><t>_x005F_x0000_</t></is></c></row>
+                """.formatted(nonBreakingSpace));
+
+        // Chạy
+        ImportSourceRow row = reader.readRows(file).getFirst();
+
+        // Kiểm tra kết quả
+        assertEquals(1, reader.inspect(file));
+        assertEquals(2, row.rowNumber());
+        assertEquals("Nguyễn Văn", row.cell(0).text());
+        assertEquals("15/03/1990", row.cell(1).text());
+        assertEquals("079090000001", row.cell(3).text().trim());
+        assertEquals("12 Lê Lợi Quận 1", TextNormalizer.normalize(row.cell(8).text()));
+        assertEquals("_x0000_", row.cell(9).text());
+    }
+
+    @Test
+    @DisplayName("File kẻ viền tới dòng 200.000 mà chỉ có 1 khách thì vẫn nhận, đếm đúng 1 dòng")
+    void acceptsLongBorderedArea() {
+        // Chuẩn bị
+        StringBuilder rows = new StringBuilder("<row r=\"2\"><c r=\"A2\" t=\"str\"><v>Nguyễn Văn An</v></c></row>");
+        for (int rowNumber = 3; rowNumber <= 200_000; rowNumber++) {
+            rows.append("<row r=\"").append(rowNumber).append("\">");
+            for (char column = 'A'; column <= 'J'; column++) {
+                rows.append("<c r=\"").append(column).append(rowNumber).append("\" s=\"0\"/>");
+            }
+            rows.append("</row>");
+        }
+        byte[] file = ImportTestFiles.withSheetXml(rows.toString());
+
+        // Chạy, kiểm tra kết quả
+        assertEquals(1, reader.inspect(file));
+        assertEquals(1, reader.readRows(file).size());
+    }
+
+    @Test
+    @DisplayName("File nén mạnh, giải nén ra quá giới hạn (sheet 200 MB, phần khác 10 MB) thì 400, không đọc hết")
+    void rejectsZipBombs() throws IOException {
+        // Chuẩn bị
+        byte[] valid = ImportTestFiles.withHeaders()
+                .row(ImportTestFiles.validRow("Nguyễn Văn An", "079090000001")).build();
+        byte[] hugeSheet = ImportTestFiles.padPart(valid, "xl/worksheets/sheet1.xml",
+                LimitedZipSource.MAX_SHEET_BYTES);
+        byte[] hugeStrings = ImportTestFiles.padPart(valid, "xl/sharedStrings.xml", LimitedZipSource.MAX_OTHER_BYTES);
+        byte[] hugeStyles = ImportTestFiles.padPart(valid, "xl/styles.xml", LimitedZipSource.MAX_OTHER_BYTES);
+
+        // Chạy, kiểm tra kết quả
+        for (byte[] content : List.of(hugeSheet, hugeStrings, hugeStyles)) {
+            assertTrue(content.length < 2 * 1024 * 1024, "File thử phải nhỏ như file người dùng tải lên được");
+            BusinessException exception = assertThrows(BusinessException.class, () -> reader.inspect(content));
+            assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+            assertEquals(LimitedZipSource.TOO_MUCH_CONTENT, exception.getMessage());
         }
     }
 
@@ -144,6 +243,12 @@ class ImportFileReaderTest {
         CellStyle style = workbook.createCellStyle();
         style.setDataFormat(workbook.createDataFormat().getFormat("dd/mm/yyyy"));
         return style;
+    }
+
+    private byte[] toBytes(XSSFWorkbook workbook) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        workbook.write(output);
+        return output.toByteArray();
     }
 
     private byte[] xlsFile() throws IOException {

@@ -37,6 +37,12 @@ public class TicketEventListener {
     private final TicketResultMailer ticketResultMailer;
     private final TicketService ticketService;
     private final ImportBatchService importBatchService;
+    /**
+     * Phiếu gần nhất đã gửi xong mail cho khách. Mail cho người tạo lỗi thì Spring Kafka gọi lại đúng sự kiện đó, nên
+     * nhớ một phiếu là đủ để khách không nhận thêm mail giống hệt ở mỗi lần thử. Chỉ giữ trong bộ nhớ: backend tắt giữa
+     * 2 mail thì lần sau gửi lại cả 2, chấp nhận (spec phiếu mục 9 bước 4).
+     */
+    private Long customerMailedTicketId;
 
     @KafkaListener(topics = KafkaTopics.TICKET_EVENTS)
     public void onTicketEvent(String message) {
@@ -86,7 +92,11 @@ public class TicketEventListener {
             log.info("Phiếu {} không còn Đã duyệt, bỏ qua sự kiện duyệt tới lần nữa", ticket.getCode());
             return;
         }
-        boolean customerMailed = ticketResultMailer.sendApprovedToCustomer(ticket);
+        boolean customerMailed = ticket.getId().equals(customerMailedTicketId)
+                || ticketResultMailer.sendApprovedToCustomer(ticket);
+        if (customerMailed) {
+            customerMailedTicketId = ticket.getId();
+        }
         boolean creatorMailed = ticketResultMailer.sendApprovedToCreator(ticket, customerMailed);
         int refusedMails = 0;
         if (!customerMailed) {
@@ -103,6 +113,8 @@ public class TicketEventListener {
      * nhận sự kiện sau (gửi lỗi giữa chừng, Spring Kafka thử lại) chỉ gửi cho khách còn thiếu; rồi gửi mail tổng kết
      * cho người tạo và chuyển phiếu sang Hoàn tất. Mail tổng kết không có cờ riêng: lỗi sau bước đó thì người tạo có
      * thể nhận 2 lần, như mail của phiếu lẻ. Dòng có địa chỉ bị từ chối không được đánh dấu vì khách chưa có mail.
+     * Địa chỉ bị tạm từ chối thì vẫn gửi cho các khách sau rồi mới báo lỗi để thử lại: những khách bị tạm từ chối cùng
+     * chờ một lượt, không chờ nối đuôi nhau.
      */
     private void handleBatchApproved(TicketMailData ticket) {
         if (!TicketStatus.APPROVED.name().equals(ticket.getStatus())) {
@@ -110,12 +122,20 @@ public class TicketEventListener {
             return;
         }
         List<Integer> refusedRowNumbers = new ArrayList<>();
+        RecipientRefusedForNowException refusedForNow = null;
         for (BatchMailRow row : notificationMapper.findBatchMailRows(ticket.getImportBatchId())) {
-            if (ticketResultMailer.sendBatchAccountOpened(row, ticket.getCode())) {
-                importBatchService.markRowMailSent(row.getRowId());
-            } else {
-                refusedRowNumbers.add(row.getRowNumber());
+            try {
+                if (ticketResultMailer.sendBatchAccountOpened(row, ticket.getCode())) {
+                    importBatchService.markRowMailSent(row.getRowId());
+                } else {
+                    refusedRowNumbers.add(row.getRowNumber());
+                }
+            } catch (RecipientRefusedForNowException exception) {
+                refusedForNow = exception;
             }
+        }
+        if (refusedForNow != null) {
+            throw refusedForNow;
         }
         boolean creatorMailed = ticketResultMailer.sendBatchApprovedToCreator(ticket,
                 notificationMapper.countBatchAccountsByType(ticket.getImportBatchId()), refusedRowNumbers);

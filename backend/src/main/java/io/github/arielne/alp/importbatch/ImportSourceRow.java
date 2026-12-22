@@ -11,4 +11,14 @@ record ImportSourceRow(int rowNumber, List<ImportCell> cells) {
     ImportCell cell(int column) {
         return cells.get(column);
     }
+
+    /** Dòng không có ô nào có chữ (dòng trống ở giữa, dòng chỉ có kẻ viền). */
+    boolean isBlank() {
+        for (ImportCell cell : cells) {
+            if (!cell.isBlank()) {
+                return false;
+            }
+        }
+        return true;
+    }
 }

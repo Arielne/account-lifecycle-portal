@@ -29,6 +29,15 @@ public interface EmployeeMapper {
     /** Hồ sơ kèm chi nhánh theo id; null khi không có. */
     Employee findById(Long id);
 
+    /**
+     * Khóa dòng của nhân viên này và của Admin đang thao tác tới hết transaction (SELECT ... FOR UPDATE). Xếp theo id
+     * để hai Admin thao tác lên nhau không chờ chéo nhau.
+     */
+    List<Long> lockWithAdmin(@Param("id") Long id, @Param("adminKeycloakId") String adminKeycloakId);
+
+    /** Giữ dòng của nhân viên này tới hết transaction (SELECT ... FOR SHARE): lockWithAdmin phải chờ, đọc thì không. */
+    List<Long> holdByKeycloakId(String keycloakId);
+
     /** Hồ sơ đang dùng email này; null khi chưa ai dùng. */
     Employee findByEmail(String email);
 
@@ -50,7 +59,8 @@ public interface EmployeeMapper {
     /** Sửa họ tên, email, chi nhánh. Không đổi status: việc đó dùng updateStatus. */
     void updateProfile(Employee employee);
 
-    void updateStatus(@Param("id") Long id, @Param("status") String status);
+    /** Đổi trạng thái; trả 0 khi hồ sơ đã ở trạng thái này từ trước (hai Admin cùng bấm Khóa). */
+    int updateStatus(@Param("id") Long id, @Param("status") String status);
 
     /** Thu hồi mọi phiên tạo trước thời điểm này (cột sessions_invalid_before). */
     void updateSessionsInvalidBefore(@Param("id") Long id, @Param("time") OffsetDateTime time);

@@ -42,6 +42,18 @@
         WHERE e.id = #{id}
     </select>
 
+    <!-- flushCache: MyBatis bỏ kết quả đã đọc trong transaction, để câu đọc sau khi khóa thấy dữ liệu mới nhất. -->
+    <select id="lockWithAdmin" resultType="long" flushCache="true">
+        SELECT id FROM app.employee
+        WHERE id = #{id} OR keycloak_id = CAST(#{adminKeycloakId} AS uuid)
+        ORDER BY id
+        FOR UPDATE
+    </select>
+
+    <select id="holdByKeycloakId" resultType="long" flushCache="true">
+        SELECT id FROM app.employee WHERE keycloak_id = CAST(#{keycloakId} AS uuid) FOR SHARE
+    </select>
+
     <select id="findByEmail" resultType="Employee">
         <include refid="employeeWithBranch"/>
         WHERE e.email = #{email}
@@ -78,7 +90,7 @@
     </update>
 
     <update id="updateStatus">
-        UPDATE app.employee SET status = #{status}, updated_at = now() WHERE id = #{id}
+        UPDATE app.employee SET status = #{status}, updated_at = now() WHERE id = #{id} AND status != #{status}
     </update>
 
     <update id="updateSessionsInvalidBefore">

@@ -27,6 +27,15 @@ class TextNormalizerTest {
     }
 
     @Test
+    @DisplayName("Khoảng trắng không ngắt, xuống dòng, ký tự rỗng được coi như khoảng trắng thường")
+    void unusualSpacesBecomePlainSpaces() {
+        // Chuẩn bị, chạy, kiểm tra kết quả
+        assertEquals("Đỗ Thị Bình", TextNormalizer.normalize("\u00A0Đỗ\u00A0Thị\u202F\u2007Bình\u0000"));
+        assertEquals("12 Lê Lợi Quận 1", TextNormalizer.normalize("12 Lê Lợi\r\n\tQuận 1"));
+        assertEquals("079090000001", TextNormalizer.plainSpaces("079090000001\u00A0").trim());
+    }
+
+    @Test
     @DisplayName("null giữ nguyên null; chuỗi chỉ có khoảng trắng thành chuỗi rỗng")
     void nullAndBlankText() {
         // Chuẩn bị, chạy, kiểm tra kết quả

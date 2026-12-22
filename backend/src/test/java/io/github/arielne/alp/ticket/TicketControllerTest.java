@@ -390,7 +390,7 @@ class TicketControllerTest {
         // Kiểm tra kết quả
         result.andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.message").value("Mỗi file tối đa 5 MB, gửi tối đa 5 file"));
+                .andExpect(jsonPath("$.message").value("Mỗi file tối đa 5 MB, tổng một lần gửi tối đa 26 MB"));
     }
 
     private MockMultipartHttpServletRequestBuilder createRequest(String json) {

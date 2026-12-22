@@ -6,10 +6,9 @@ import io.github.arielne.alp.auth.CurrentEmployeeService;
 import io.github.arielne.alp.common.AuditNote;
 import io.github.arielne.alp.common.Audited;
 import io.github.arielne.alp.common.BusinessException;
+import io.github.arielne.alp.common.DateFilters;
 import io.github.arielne.alp.common.PersonalDataMasker;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -168,14 +167,15 @@ public class ReportService {
     }
 
     private long countAccounts(AccountReportFilter filter) {
-        return reportMapper.countAccounts(filter.statusesOrEmpty(), filter.branchId(), filter.openedFrom(),
-                filter.openedTo());
+        return reportMapper.countAccounts(filter.statusesOrEmpty(), filter.branchId(),
+                DateFilters.checked(filter.openedFrom()), DateFilters.checked(filter.openedTo()));
     }
 
     /** CCCD che theo QT-05 ngay khi đọc, trước khi dòng tới bảng xem trước hay file. */
     private List<AccountReportRow> findAccounts(AccountReportFilter filter, Integer limit) {
         List<AccountReportRow> rows = reportMapper.findAccounts(filter.statusesOrEmpty(), filter.branchId(),
-                filter.openedFrom(), filter.openedTo(), filter.groupByOrDefault().name(), limit);
+                DateFilters.checked(filter.openedFrom()), DateFilters.checked(filter.openedTo()),
+                filter.groupByOrDefault().name(), limit);
         for (AccountReportRow row : rows) {
             row.setCccd(PersonalDataMasker.maskCccd(row.getCccd()));
         }
@@ -184,22 +184,22 @@ public class ReportService {
 
     private long countDormantAccounts(DormantReportFilter filter) {
         return reportMapper.countDormantAccounts(filter.branchId(), filter.accountTypeId(),
-                startOf(filter.dormantFrom()), endOf(filter.dormantTo()));
+                DateFilters.startOf(filter.dormantFrom()), DateFilters.endOf(filter.dormantTo()));
     }
 
     private List<DormantReportRow> findDormantAccounts(DormantReportFilter filter, Integer limit) {
         return reportMapper.findDormantAccounts(filter.branchId(), filter.accountTypeId(),
-                startOf(filter.dormantFrom()), endOf(filter.dormantTo()), limit);
+                DateFilters.startOf(filter.dormantFrom()), DateFilters.endOf(filter.dormantTo()), limit);
     }
 
     private long countApprovedTickets(ApprovedTicketReportFilter filter) {
-        return reportMapper.countApprovedTickets(startOf(filter.reviewedFrom()), endOf(filter.reviewedTo()),
-                filter.type(), filter.reviewerId());
+        return reportMapper.countApprovedTickets(DateFilters.startOf(filter.reviewedFrom()),
+                DateFilters.endOf(filter.reviewedTo()), filter.type(), filter.reviewerId());
     }
 
     private List<ApprovedTicketReportRow> findApprovedTickets(ApprovedTicketReportFilter filter, Integer limit) {
-        return reportMapper.findApprovedTickets(startOf(filter.reviewedFrom()), endOf(filter.reviewedTo()),
-                filter.type(), filter.reviewerId(), limit);
+        return reportMapper.findApprovedTickets(DateFilters.startOf(filter.reviewedFrom()),
+                DateFilters.endOf(filter.reviewedTo()), filter.type(), filter.reviewerId(), limit);
     }
 
     /** Quá số dòng tối đa của định dạng thì 400 với câu nhắc chọn Excel hoặc thu hẹp bộ lọc (CN-19, R1). */
@@ -312,15 +312,5 @@ public class ReportService {
             }
         }
         return String.join(", ", labels);
-    }
-
-    /** Ngày đầu của khoảng theo giờ Việt Nam: 00:00 ngày đó. */
-    private static OffsetDateTime startOf(LocalDate date) {
-        return date == null ? null : date.atStartOfDay(ReportTexts.VIETNAM).toOffsetDateTime();
-    }
-
-    /** Ngày cuối của khoảng theo giờ Việt Nam: trước 00:00 của ngày hôm sau. */
-    private static OffsetDateTime endOf(LocalDate date) {
-        return date == null ? null : date.plusDays(1).atStartOfDay(ReportTexts.VIETNAM).toOffsetDateTime();
     }
 }

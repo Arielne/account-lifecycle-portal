@@ -1,7 +1,6 @@
 package io.github.arielne.alp.importbatch;
 
 import io.github.arielne.alp.catalog.AccountType;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -70,11 +69,11 @@ public class ImportExcelWriter {
 
     /**
      * File lỗi: dòng tiêu đề và các dòng lỗi chép từ file gốc (giữ chữ người dùng đã gõ, vì database lưu ô sai là
-     * rỗng), thêm cột cuối "Lý do lỗi". reasonsByRowNumber: lý do theo số dòng Excel của file gốc.
+     * rỗng), thêm cột cuối "Lý do lỗi". sourceRows: các dòng của file gốc (ImportFileReader.readRows);
+     * reasonsByRowNumber: lý do theo số dòng Excel của file gốc.
      */
-    public byte[] errorFile(byte[] original, Map<Integer, String> reasonsByRowNumber) {
-        try (XSSFWorkbook source = new XSSFWorkbook(new ByteArrayInputStream(original));
-             XSSFWorkbook workbook = new XSSFWorkbook()) {
+    public byte[] errorFile(List<ImportSourceRow> sourceRows, Map<Integer, String> reasonsByRowNumber) {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
             Styles styles = new Styles(workbook);
             Sheet sheet = workbook.createSheet(ERROR_SHEET);
             List<String> headers = new ArrayList<>(ImportColumns.HEADERS);
@@ -83,16 +82,15 @@ public class ImportExcelWriter {
             prepareColumns(sheet, styles);
             sheet.setColumnWidth(ImportColumns.COUNT, 60 * 256);
             int targetIndex = 1;
-            for (Row sourceRow : source.getSheetAt(0)) {
-                String reason = reasonsByRowNumber.get(sourceRow.getRowNum() + 1);
+            for (ImportSourceRow sourceRow : sourceRows) {
+                String reason = reasonsByRowNumber.get(sourceRow.rowNumber());
                 if (reason == null) {
                     continue;
                 }
                 Row row = sheet.createRow(targetIndex);
                 targetIndex++;
                 for (int column = 0; column < ImportColumns.COUNT; column++) {
-                    copyCell(ImportFileReader.toCell(sourceRow.getCell(column)), row.createCell(column), column,
-                            styles);
+                    copyCell(sourceRow.cell(column), row.createCell(column), column, styles);
                 }
                 row.createCell(ImportColumns.COUNT).setCellValue(reason);
             }

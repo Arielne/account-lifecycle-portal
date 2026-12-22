@@ -143,7 +143,7 @@ class ImportBatchControllerTest {
 
         // Chạy, kiểm tra kết quả
         mockMvc.perform(upload().with(csrf()).with(as("MAKER"))).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Mỗi file tối đa 5 MB, gửi tối đa 5 file"));
+                .andExpect(jsonPath("$.message").value("Mỗi file tối đa 5 MB, tổng một lần gửi tối đa 26 MB"));
     }
 
     @Test

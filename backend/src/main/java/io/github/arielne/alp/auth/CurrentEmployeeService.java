@@ -3,12 +3,15 @@ package io.github.arielne.alp.auth;
 import io.github.arielne.alp.common.BusinessException;
 import io.github.arielne.alp.employee.Employee;
 import io.github.arielne.alp.employee.EmployeeService;
+import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
  * Trả người đang đăng nhập kèm hồ sơ nhân viên cho các module nghiệp vụ (theo chiều gọi giữa các module, module nào
@@ -30,6 +33,28 @@ public class CurrentEmployeeService {
         }
         return new CurrentEmployee(employee.getId(), keycloakId, employee.getFullName(), employee.getBranchId(),
                 employee.getBranchName());
+    }
+
+    /**
+     * Như get(), gọi ở đầu transaction tạo phiếu: giữ hồ sơ người tạo tới khi phiếu lưu xong, để Admin không bỏ role
+     * Giao dịch viên lọt vào giữa (EmployeeService.isSessionRevokedForNewTicket). Phiên vừa bị thu hồi thì 401 như
+     * RevokedSessionFilter.
+     */
+    public CurrentEmployee getForNewTicket() {
+        String keycloakId = SecurityContextHolder.getContext().getAuthentication().getName();
+        if (employeeService.isSessionRevokedForNewTicket(keycloakId,
+                LoginStartTimeFilter.loginStartedAt(currentSession()))) {
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, ApiAuthenticationEntryPoint.UNAUTHORIZED_MESSAGE);
+        }
+        return get();
+    }
+
+    /** Session của request đang chạy (Spring giữ request theo luồng); null khi không chạy trong một request. */
+    private HttpSession currentSession() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getSession(false);
+        }
+        return null;
     }
 
     /**

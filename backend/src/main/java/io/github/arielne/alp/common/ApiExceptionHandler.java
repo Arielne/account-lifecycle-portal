@@ -1,6 +1,7 @@
 package io.github.arielne.alp.common;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.ProcessingException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +34,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
     private static final String SYSTEM_ERROR_MESSAGE = "Lỗi hệ thống. Vui lòng thử lại sau.";
     private static final String INVALID_VALUE_MESSAGE = "Giá trị không hợp lệ";
+    private static final String INVALID_DATA_MESSAGE = "Dữ liệu chưa hợp lệ";
+    private static final String INVALID_DATA_SQL_STATE = "22";
     // Câu báo cho các constraint hay bị vi phạm khi 2 người lưu cùng lúc (tên do Postgres đặt hoặc ghi trong V3, V5).
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.of(
             "customer_cccd_key", "Số CCCD đã có hồ sơ khách hàng",
@@ -47,7 +50,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         for (FieldError error : exception.getBindingResult().getFieldErrors()) {
             fieldErrors.add(new ApiErrorResponse.FieldError(error.getField(), fieldMessage(error)));
         }
-        ApiErrorResponse body = new ApiErrorResponse(HttpStatus.BAD_REQUEST.value(), "Dữ liệu chưa hợp lệ",
+        ApiErrorResponse body = new ApiErrorResponse(HttpStatus.BAD_REQUEST.value(), INVALID_DATA_MESSAGE,
                 fieldErrors);
         return ResponseEntity.badRequest().body(body);
     }
@@ -83,13 +86,25 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(exception.getStatus()).body(body);
     }
 
-    /** File quá 5 MB hoặc cả request quá 26 MB (spring.servlet.multipart): 400 nói rõ giới hạn. */
+    /**
+     * KeyCloak tắt hoặc không trả lời kịp (KeycloakUserClient): 503 nói rõ lý do, để Admin biết là chờ rồi thử lại.
+     * ProcessingException là lỗi chung của thư viện gọi HTTP mà keycloak-admin-client dùng.
+     */
+    @ExceptionHandler(ProcessingException.class)
+    public ResponseEntity<ApiErrorResponse> handleKeycloakUnavailable(ProcessingException exception) {
+        log.warn("KeyCloak không phản hồi: {}", exception.getMessage());
+        ApiErrorResponse body = new ApiErrorResponse(HttpStatus.SERVICE_UNAVAILABLE.value(),
+                "KeyCloak không phản hồi. Vui lòng thử lại sau ít phút.");
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
+    }
+
+    /** File quá 5 MB hoặc cả request quá 26 MB (spring.servlet.multipart, cho phiếu và Import): 400 nói rõ giới hạn. */
     @Override
     protected ResponseEntity<Object> handleMaxUploadSizeExceededException(MaxUploadSizeExceededException exception,
                                                                          HttpHeaders headers, HttpStatusCode status,
                                                                          WebRequest request) {
         ApiErrorResponse body = new ApiErrorResponse(HttpStatus.BAD_REQUEST.value(),
-                "Mỗi file tối đa 5 MB, gửi tối đa 5 file");
+                "Mỗi file tối đa 5 MB, tổng một lần gửi tối đa 26 MB");
         return ResponseEntity.badRequest().body(body);
     }
 
@@ -97,11 +112,17 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
      * Database chặn vì trùng UNIQUE hoặc vướng khóa ngoại, khi hai người lưu cùng lúc nên lọt qua bước kiểm tra
      * của Service. Trả 409 thay vì 500. Log chỉ ghi SQLState và tên constraint, không ghi message của Postgres:
      * message đó có thể chứa giá trị của dòng dữ liệu, ví dụ số CCCD bị trùng (spec phiếu, mục 11.3).
+     * SQLState nhóm 22 là giá trị Postgres không đọc được (ký tự rỗng, chữ quá dài...): lỗi ở dữ liệu gửi lên, 400.
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException exception) {
         String constraintName = constraintNameOf(exception);
-        log.warn("Database từ chối thao tác ghi: SQLState {}, constraint {}", sqlStateOf(exception), constraintName);
+        String sqlState = sqlStateOf(exception);
+        log.warn("Database từ chối thao tác: SQLState {}, constraint {}", sqlState, constraintName);
+        if (sqlState != null && sqlState.startsWith(INVALID_DATA_SQL_STATE)) {
+            ApiErrorResponse body = new ApiErrorResponse(HttpStatus.BAD_REQUEST.value(), INVALID_DATA_MESSAGE);
+            return ResponseEntity.badRequest().body(body);
+        }
         ApiErrorResponse body = new ApiErrorResponse(HttpStatus.CONFLICT.value(), messageForConstraint(constraintName));
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
