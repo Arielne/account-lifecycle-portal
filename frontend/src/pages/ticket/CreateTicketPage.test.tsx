@@ -147,6 +147,22 @@ describe('CreateTicketPage', () => {
     expect(nextButton()).toBeEnabled()
   })
 
+  it('Email nhận thông báo có dấu thì báo lỗi dưới ô, sửa thành không dấu thì hết lỗi', async () => {
+    // Chuẩn bị
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const emailInput = await screen.findByRole('textbox', { name: 'Email nhận thông báo' })
+
+    // Chạy
+    fireEvent.change(emailInput, { target: { value: 'tên.khách@example.com' } })
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Email không được có dấu hoặc ký tự lạ')).toBeInTheDocument()
+
+    // Chạy và kiểm tra kết quả
+    fireEvent.change(emailInput, { target: { value: 'ten.khach@example.com' } })
+    await waitFor(() => expect(screen.queryByText('Email không được có dấu hoặc ký tự lạ')).not.toBeInTheDocument())
+  })
+
   it('Chưa tick xác nhận đối chiếu giấy tờ thì không gửi được; tick xong thì gửi đúng dữ liệu kèm file', async () => {
     // Chuẩn bị: đi tới bước 4 của phiếu Phong tỏa
     vi.mocked(checkEligibility).mockResolvedValue(eligibility(true))

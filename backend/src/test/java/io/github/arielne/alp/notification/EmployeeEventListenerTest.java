@@ -1,6 +1,7 @@
 package io.github.arielne.alp.notification;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,7 +25,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 
 /**
  * Test nhanh cho EmployeeEventListener và mail "Tài khoản đã được kích hoạt" (CN-05, CN-22, spec phiếu mục 9.1).
- * NotificationMapper và JavaMailSender là mock; AccountActivationMailer, OutboxMessageReader chạy thật.
+ * NotificationMapper và JavaMailSender là mock; AccountActivationMailer, NotificationMailSender, OutboxMessageReader
+ * chạy thật.
  */
 class EmployeeEventListenerTest {
 
@@ -40,7 +42,7 @@ class EmployeeEventListenerTest {
         notificationMapper = mock(NotificationMapper.class);
         mailSender = mock(JavaMailSender.class);
         listener = new EmployeeEventListener(new OutboxMessageReader(new ObjectMapper()), notificationMapper,
-                new AccountActivationMailer(mailSender));
+                new AccountActivationMailer(new NotificationMailSender(mailSender)));
     }
 
     @Test
@@ -71,6 +73,18 @@ class EmployeeEventListenerTest {
 
         // Chạy và kiểm tra kết quả
         assertThrows(MailSendException.class, () -> listener.onEmployeeEvent(ACTIVATED_MESSAGE));
+    }
+
+    @Test
+    @DisplayName("Địa chỉ của nhân viên bị từ chối: bỏ qua mail, không ném lỗi, sự kiện sau không phải chờ")
+    void refusedAddressIsSkipped() {
+        // Chuẩn bị
+        when(notificationMapper.findEmployeeMail(7L)).thenReturn(employee());
+        doThrow(MailErrors.refusedAddress("thu.dangky@nhdemo.local")).when(mailSender)
+                .send(any(SimpleMailMessage.class));
+
+        // Chạy và kiểm tra kết quả
+        assertDoesNotThrow(() -> listener.onEmployeeEvent(ACTIVATED_MESSAGE));
     }
 
     @Test

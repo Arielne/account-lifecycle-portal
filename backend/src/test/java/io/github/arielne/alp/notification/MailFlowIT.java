@@ -234,6 +234,39 @@ class MailFlowIT {
     }
 
     @Test
+    @DisplayName("Máy chủ mail từ chối địa chỉ của khách: người tạo được báo, phiếu vẫn sang Hoàn tất, phiếu sau vẫn"
+            + " gửi được mail")
+    void refusedCustomerAddressDoesNotBlockLaterTickets() throws Exception {
+        // Chuẩn bị
+        String refusedEmail = "khach" + SEQUENCE.incrementAndGet() + "@nhdemo.local";
+        String nextEmail = "khach" + SEQUENCE.incrementAndGet() + "@nhdemo.local";
+        refuseMailsTo(refusedEmail);
+        CreatedTicket refused = createTicket(blockJson(createAccount(createCustomer(refusedEmail))));
+        CreatedTicket next = createTicket(blockJson(createAccount(createCustomer(nextEmail))));
+
+        // Chạy
+        for (CreatedTicket ticket : List.of(refused, next)) {
+            mockMvc.perform(post("/api/tickets/" + ticket.id() + "/approve").with(checker()).with(csrf()))
+                    .andExpect(status().isOk());
+        }
+
+        // Kiểm tra kết quả
+        waitUntil("phiếu " + refused.code() + " sang Hoàn tất", () -> "COMPLETED".equals(ticketStatus(refused.id())));
+        waitUntil("phiếu " + next.code() + " sang Hoàn tất", () -> "COMPLETED".equals(ticketStatus(next.id())));
+        List<SimpleMailMessage> mails = mailsMentioning(refused.code());
+        assertEquals(1, mails.size());
+        assertEquals(List.of(makerEmail), recipientsOf(mails.get(0)));
+        assertTrue(mails.get(0).getText().contains("Khách hàng chưa nhận được mail báo kết quả"),
+                mails.get(0).getText());
+        assertEquals(1, count("SELECT count(*) FROM app.ticket_history WHERE ticket_id = ? AND action = 'COMPLETED'"
+                + " AND note = '1 địa chỉ email bị từ chối'", refused.id()));
+        assertEquals(1, count("SELECT count(*) FROM app.audit_log WHERE object_type = 'TICKET' AND action = 'COMPLETE'"
+                + " AND object_id = ? AND description LIKE 'Gửi mail kết quả, 1 địa chỉ bị từ chối · %'",
+                refused.code()));
+        assertEquals(1, mailsTo(nextEmail).size());
+    }
+
+    @Test
     @DisplayName("Gán role đầu tiên cho người Chờ cấp quyền: mail kích hoạt tài khoản đi qua Kafka tới đúng người đó")
     void firstRoleSendsActivationMailThroughKafka() throws Exception {
         // Chuẩn bị: người tự đăng ký, đã có chi nhánh, chưa có role trên KeyCloak
@@ -324,6 +357,34 @@ class MailFlowIT {
     }
 
     @Test
+    @DisplayName("Import, test 16: địa chỉ của một khách bị từ chối thì các khách khác vẫn nhận mail, mail tổng kết nêu"
+            + " số dòng, phiếu sang Hoàn tất")
+    void refusedBatchCustomerIsNamedInSummary() throws Exception {
+        // Chuẩn bị: khách thứ hai ở dòng 3 của file, dòng 1 là tiêu đề
+        List<ImportTestFiles.Customer> customers = batchCustomers(3);
+        refuseMailsTo(customers.get(1).email());
+        long batchId = uploadBatch(customers);
+        CreatedTicket ticket = submitBatch(batchId);
+
+        // Chạy
+        mockMvc.perform(post("/api/tickets/" + ticket.id() + "/approve").with(checker()).with(csrf()))
+                .andExpect(status().isOk());
+
+        // Kiểm tra kết quả
+        waitUntil("phiếu lô " + ticket.code() + " sang Hoàn tất", () -> "COMPLETED".equals(ticketStatus(ticket.id())));
+        assertEquals(1, mailsTo(customers.get(0).email()).size());
+        assertEquals(1, mailsTo(customers.get(2).email()).size());
+        List<SimpleMailMessage> summaries = mailsTo(makerEmail);
+        assertEquals(1, summaries.size());
+        assertTrue(summaries.get(0).getText().contains("Còn 1 khách chưa nhận được mail báo kết quả vì địa chỉ email bị"
+                + " từ chối (dòng 3 trong file)"), summaries.get(0).getText());
+        assertEquals(1, count("SELECT count(*) FROM app.import_batch_row WHERE import_batch_id = ? AND row_number = 3"
+                + " AND mail_sent_at IS NULL", batchId));
+        assertEquals(2, count("SELECT count(*) FROM app.import_batch_row WHERE import_batch_id = ?"
+                + " AND mail_sent_at IS NOT NULL", batchId));
+    }
+
+    @Test
     @DisplayName("Import, test 16: kiểm soát viên từ chối phiếu lô thì người tạo nhận mail kèm lý do")
     void rejectedBatchSendsReasonToCreator() throws Exception {
         // Chuẩn bị
@@ -382,6 +443,18 @@ class MailFlowIT {
             sentMails.add(invocation.getArgument(0));
             return null;
         };
+    }
+
+    /** Từ giờ máy chủ mail từ chối hẳn địa chỉ này ở mọi lần gửi, vẫn nhận mail tới các địa chỉ khác. */
+    private void refuseMailsTo(String email) {
+        doAnswer(invocation -> {
+            SimpleMailMessage mail = invocation.getArgument(0);
+            if (recipientsOf(mail).contains(email)) {
+                throw MailErrors.refusedAddress(email);
+            }
+            sentMails.add(mail);
+            return null;
+        }).when(mailSender).send(any(SimpleMailMessage.class));
     }
 
     /**

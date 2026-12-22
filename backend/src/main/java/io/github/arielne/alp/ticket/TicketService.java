@@ -96,11 +96,12 @@ public class TicketService {
      * Đã gửi xong mail kết quả duyệt (CN-24, spec phiếu mục 9 bước 3); notification gọi từ luồng đọc Kafka. Khóa
      * phiếu; phiếu còn Đã duyệt thì sang Hoàn tất, ghi lịch sử với người làm rỗng (Hệ thống), báo Camunda đã gửi xong
      * mail để quy trình kết thúc. Phiếu không còn Đã duyệt (sự kiện tới lần hai) thì 409 và không ghi gì.
-     * Không có người đăng nhập nên dòng audit có người làm là Hệ thống (spec phiếu T3).
+     * Không có người đăng nhập nên dòng audit có người làm là Hệ thống (spec phiếu T3). refusedMails: số mail bị bỏ qua
+     * vì địa chỉ người nhận bị từ chối, để lịch sử xử lý và audit không ghi là đã gửi hết.
      */
     @Transactional
     @Audited(action = "COMPLETE", objectType = "TICKET")
-    public void markMailSent(Long ticketId) {
+    public void markMailSent(Long ticketId, int refusedMails) {
         TicketReviewRow ticket = ticketMapper.lockForReview(ticketId);
         if (ticket == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "Không tìm thấy phiếu");
@@ -108,28 +109,36 @@ public class TicketService {
         if (!TicketStatus.APPROVED.name().equals(ticket.getStatus())) {
             throw new BusinessException(HttpStatus.CONFLICT, "Phiếu " + ticket.getCode() + " không còn Đã duyệt");
         }
+        String historyNote = null;
+        if (refusedMails > 0) {
+            historyNote = refusedMails + " địa chỉ email bị từ chối";
+        }
         ticketMapper.completeTicket(ticketId);
         ticketMapper.insertHistory(ticketId, TicketAction.COMPLETED.name(), TicketStatus.APPROVED.name(),
-                TicketStatus.COMPLETED.name(), null, null);
+                TicketStatus.COMPLETED.name(), null, historyNote);
         ticketWorkflow.completeMailSent(ticket.getProcessInstanceId());
         auditNote.setObjectId(ticket.getCode());
-        auditNote.setDescription(describeCompletion(ticket));
+        auditNote.setDescription(describeCompletion(ticket, refusedMails));
     }
 
     /**
      * "Đã gửi mail kết quả · Phong tỏa · TK 1024118603 · Hoạt động → Phong tỏa"; phiếu lô không gắn tài khoản nên ghi
-     * "Đã gửi mail kết quả · Mở tài khoản theo lô · 186 khách · danh-sach.xlsx".
+     * "Đã gửi mail kết quả · Mở tài khoản theo lô · 186 khách · danh-sach.xlsx". Có mail bị bỏ qua thì phần đầu là
+     * "Gửi mail kết quả, 1 địa chỉ bị từ chối".
      */
-    private String describeCompletion(TicketReviewRow ticket) {
+    private String describeCompletion(TicketReviewRow ticket, int refusedMails) {
+        String mailResult = "Đã gửi mail kết quả · ";
+        if (refusedMails > 0) {
+            mailResult = "Gửi mail kết quả, " + refusedMails + " địa chỉ bị từ chối · ";
+        }
         TicketType type = TicketType.valueOf(ticket.getType());
         if (ticket.isBatch()) {
-            return "Đã gửi mail kết quả · " + TicketDescriptions.batch(ticket.getBatchRowCount(),
-                    ticket.getBatchFileName());
+            return mailResult + TicketDescriptions.batch(ticket.getBatchRowCount(), ticket.getBatchFileName());
         }
         if (ticket.getFromStatus() == null) {
-            return "Đã gửi mail kết quả · " + type.labelFor(null);
+            return mailResult + type.labelFor(null);
         }
-        return "Đã gửi mail kết quả · " + TicketDescriptions.accountChange(type, ticket.getAccountNumber(),
+        return mailResult + TicketDescriptions.accountChange(type, ticket.getAccountNumber(),
                 AccountStatus.valueOf(ticket.getFromStatus()), AccountStatus.valueOf(ticket.getToStatus()));
     }
 

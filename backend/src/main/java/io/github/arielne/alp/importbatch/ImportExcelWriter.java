@@ -46,7 +46,7 @@ public class ImportExcelWriter {
             "Bắt buộc, dạng dd/MM/yyyy, không sau hôm nay, không trước ngày sinh",
             "Bắt buộc, tối đa 100 ký tự",
             "Bắt buộc, 10–11 chữ số; ô kiểu Text để giữ số 0 ở đầu",
-            "Bắt buộc, đúng dạng email, tối đa 150 ký tự",
+            "Bắt buộc, đúng dạng email, không có dấu, tối đa 150 ký tự",
             "Bắt buộc, tối đa 255 ký tự",
             "Bắt buộc, một mã trong bảng Mã loại tài khoản bên dưới");
 

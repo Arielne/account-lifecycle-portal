@@ -220,7 +220,7 @@ Phần `data` của request:
 ```
 
 - Phiếu Mở tài khoản: đúng một trong `customerId` và `newCustomer`, kèm `accountTypeId`. 3 loại còn lại: chỉ `accountNumber` (10 chữ số).
-- Hồ sơ khách mới: họ tên 2–100 ký tự, ít nhất 2 từ; ngày sinh ở quá khứ; CCCD đúng 12 chữ số (QT-05); ngày cấp không sau hôm nay và không trước ngày sinh; nơi cấp, địa chỉ bắt buộc; điện thoại 10–11 chữ số; email đúng dạng; giới tính `Nam`, `Nữ` hoặc rỗng. `reason` 1–500 ký tự; `confirmed` phải là `true`.
+- Hồ sơ khách mới: họ tên 2–100 ký tự, ít nhất 2 từ; ngày sinh ở quá khứ; CCCD đúng 12 chữ số (QT-05); ngày cấp không sau hôm nay và không trước ngày sinh; nơi cấp, địa chỉ bắt buộc; điện thoại 10–11 chữ số; email đúng dạng, không có dấu (máy chủ mail từ chối địa chỉ có dấu); giới tính `Nam`, `Nữ` hoặc rỗng. `reason` 1–500 ký tự; `confirmed` phải là `true`.
 - Các bước, trong 1 transaction:
   1. Kiểm: khách mới thì CCCD chưa có hồ sơ, hoặc hồ sơ có số đó chưa từng mở được tài khoản (D6); khách đã có thì hồ sơ không đang chờ duyệt (D5); 3 loại còn lại thì tài khoản đúng trạng thái theo bảng ở mục 5 và không có phiếu Chờ duyệt hoặc Bị từ chối (QT-03).
   2. Lưu file lên Storage (mục 11.1).
@@ -294,9 +294,10 @@ Phần `data` của request:
 1. Ghi sự kiện (`common/OutboxWriter`): INSERT `app.outbox_event` trong transaction đang chạy. `aggregate_type` `TICKET`, `aggregate_id` là id phiếu, `event_type` `TICKET_APPROVED` hoặc `TICKET_REJECTED`, `payload` `{ "ticketId": ..., "ticketCode": "..." }`. Payload không có tên, CCCD, email: ai đọc được Kafka cũng không thấy dữ liệu khách.
 2. Đẩy sang Kafka (`common/OutboxPublisher`, `@Scheduled` 2 giây một lần): trong 1 transaction lấy tối đa 50 dòng `published_at IS NULL` theo `id`, kèm `FOR UPDATE SKIP LOCKED` để 2 backend chạy cùng lúc không gửi trùng; gửi từng dòng tới topic `ticket-events` với key là id phiếu (mọi sự kiện của một phiếu vào cùng partition, giữ đúng thứ tự), đợi Kafka xác nhận rồi đặt `published_at`. Kafka tắt thì dòng giữ nguyên, lượt sau gửi lại; ghi log cảnh báo.
 3. Nhận sự kiện (`notification`, `@KafkaListener`, group `alp-notification`): đọc phiếu (JOIN `ticket`, `account`, `customer`, `employee`), gửi bằng Spring Mail tới Mailpit, người gửi `no-reply@nhdemo.local`:
-   - `TICKET_APPROVED`: 1 mail cho khách (email nhận thông báo; số tài khoản và trạng thái mới; không có CCCD), 1 mail cho người tạo phiếu. Gửi xong gọi `TicketService.markMailSent(ticketId)`: khóa phiếu; đang `APPROVED` thì sang `COMPLETED`, lịch sử `COMPLETED` với người làm rỗng (Hệ thống), correlate message `mailSent` để quy trình kết thúc, audit `COMPLETE` (T3); phiếu đã `COMPLETED` thì bỏ qua (sự kiện tới lần hai).
+   - `TICKET_APPROVED`: 1 mail cho khách (email nhận thông báo; số tài khoản và trạng thái mới; không có CCCD), 1 mail cho người tạo phiếu. Gửi xong gọi `TicketService.markMailSent(ticketId, refusedMails)`: khóa phiếu; đang `APPROVED` thì sang `COMPLETED`, lịch sử `COMPLETED` với người làm rỗng (Hệ thống), correlate message `mailSent` để quy trình kết thúc, audit `COMPLETE` (T3); phiếu đã `COMPLETED` thì bỏ qua (sự kiện tới lần hai).
    - `TICKET_REJECTED`: 1 mail cho người tạo kèm lý do. Phiếu giữ Bị từ chối.
 4. Gửi mail lỗi (Mailpit tắt): ném lỗi để Spring Kafka thử lại, khoảng chờ tăng dần tới tối đa 1 phút, không giới hạn số lần. Trong lúc đó phiếu hiện "Đã duyệt · đang gửi mail". Kafka giao "ít nhất một lần": backend tắt giữa 2 mail thì lần sau gửi lại cả 2; chấp nhận, ghi rõ trong comment.
+5. Địa chỉ người nhận bị từ chối (sai dạng, hoặc máy chủ mail trả mã 5xx cho địa chỉ đó): gửi lại cũng không được, nên `NotificationMailSender` ghi log bằng mã phiếu rồi bỏ qua mail đó, phiếu vẫn sang Hoàn tất, các phiếu sau không phải chờ. Mail cho người tạo nhắc báo khách bằng cách khác; lịch sử và audit của bước Hoàn tất ghi số địa chỉ bị từ chối. Máy chủ báo bận (mã 4xx), từ chối người gửi, sai mật khẩu, không nối được thì là lỗi gửi như bước 4.
 
 - Topic tạo bằng bean `NewTopic`: 1 partition, 1 bản sao, khớp Kafka 1 broker trong Compose. Backend chạy bằng `mvnw` nối Kafka ở cổng 9092 trên máy; trong Docker nối `kafka:19092` (biến `SPRING_KAFKA_BOOTSTRAP_SERVERS` trong `compose.yaml`).
 - Phiếu lô dùng cùng đường này với loại sự kiện riêng (spec importbatch).
@@ -311,7 +312,8 @@ Phần `data` của request:
 - `TICKET_APPROVED`: consumer đọc phiếu trước; phiếu không còn Đã duyệt (đã Hoàn tất vì sự kiện tới lần hai) thì bỏ qua, không gửi mail. Gửi 2 mail rồi gọi `markMailSent`; trong đó phiếu đã đổi trạng thái thì trả 409 và consumer bỏ qua, không thử lại.
 - `TICKET_REJECTED`: lý do lấy từ dòng `REJECTED` mới nhất của `ticket_history`, không lấy `ticket.reject_reason`, vì người tạo có thể đã sửa và gửi lại (cột này về rỗng) trước khi mail đi.
 - Mail kích hoạt: gán role đầu tiên cho người Chờ cấp quyền thì ghi sự kiện `EMPLOYEE_ACTIVATED` (aggregate `EMPLOYEE`, payload `{ "employeeId": 7, "roleLabels": "Giao dịch viên" }`) trong cùng transaction; commit lỗi thì không có sự kiện nên không có mail. Consumer đọc email, họ tên từ bảng `employee`. `roleLabels` chỉ là chữ in trong mail tại thời điểm gán, không dùng để phân quyền: role vẫn chỉ nằm ở KeyCloak.
-- Gửi mail lỗi thì ném lỗi; `DefaultErrorHandler` của Spring Kafka thử lại, chờ 1 giây rồi nhân đôi, tối đa 1 phút một lần, không giới hạn số lần. Dữ liệu sai (JSON hỏng, không có phiếu hay nhân viên) thì ghi log rồi bỏ qua, để không chặn các sự kiện xếp sau.
+- Gửi mail lỗi thì ném lỗi; `DefaultErrorHandler` của Spring Kafka thử lại, chờ 1 giây rồi nhân đôi, tối đa 1 phút một lần, không giới hạn số lần. Dữ liệu sai (JSON hỏng, không có phiếu hay nhân viên, địa chỉ bị từ chối) thì ghi log rồi bỏ qua, để không chặn các sự kiện xếp sau.
+- Thời gian chờ máy chủ mail đặt trong `application.yml`: 5 giây để nối, 30 giây cho mỗi lần chờ trả lời hoặc ghi; hết giờ là lỗi gửi. Mặc định thư viện mail chờ vô hạn, máy chủ im lặng thì luồng đọc Kafka đứng mãi.
 - Test: `backend/src/test/resources/application.properties` tắt phần Kafka (đẩy outbox, consumer, tạo topic) cho mọi test, vì phần lớn test không có Kafka và Spring sẽ đứng chờ Kafka ở mỗi lần khởi động. Test của luồng mail bật lại bằng `@SpringBootTest(properties = ...)` và chạy Kafka của Testcontainers.
 - T3: `AuditAspect` đổi sang `@Around`: mỗi lần gọi method `@Audited` thì `AuditNote` có một bản ghi chú mới, giữ trong `ThreadLocal`, trả lại bản cũ trong `finally`. Không có request (luồng Kafka) thì người làm, IP, mã request để rỗng, màn 3.5 hiện "Hệ thống".
 
@@ -428,7 +430,7 @@ Thứ tự trong mỗi Pull Request: backend và test backend trước, giao di�
 Backend, test nhanh (`*Test`):
 
 1. Mỗi API của mục 6: chưa đăng nhập → 401; `ADMIN` → 403; sai role → 403 (`CHECKER` gọi POST `/api/tickets`, PUT, cancel, `eligibility`, `customer-check`; `MAKER` gọi approve, reject, `pending-review`) (QT-07).
-2. Tạo phiếu sai dữ liệu → 400 có `fieldErrors`: lý do quá 500 ký tự, CCCD 11 số, điện thoại sai, thiếu `confirmed`, gửi cả `customerId` lẫn `newCustomer`.
+2. Tạo phiếu sai dữ liệu → 400 có `fieldErrors`: lý do quá 500 ký tự, CCCD 11 số, điện thoại sai, email có dấu, thiếu `confirmed`, gửi cả `customerId` lẫn `newCustomer`.
 3. File: không có file, 6 file, file 6 MB, file `.pdf` mà byte đầu là file khác → 400 (QT-10).
 4. State pattern: chạy đủ 25 cặp (5 trạng thái × 5 trạng thái); đúng các cặp ở mục 2.1 thì qua, còn lại 409 (QT-02).
 5. `TicketService`: người duyệt là người tạo → 403, kể cả người giữ cả `MAKER` và `CHECKER` (QT-01); khác chi nhánh → 403 (QT-04); phiếu tạo ra mang chi nhánh của người tạo dù request có gửi thêm trường chi nhánh (QT-04).
@@ -449,7 +451,7 @@ Backend, test chậm (`*IT`, Testcontainers Postgres, MinIO, Kafka):
 17. Danh sách Chờ duyệt không có phiếu của chính mình, của chi nhánh khác, phiếu không ở Chờ duyệt (QT-01, QT-04).
 18. Tải giấy tờ: id giấy tờ của phiếu khác → 404; có `nosniff` và đúng `Content-Type` (QT-10).
 19. Trạng thái tài khoản đã đổi sau khi tạo phiếu (cập nhật thẳng bằng SQL trong test) → duyệt nhận 409, không đổi gì.
-20. Outbox tới mail (Kafka của Testcontainers, JavaMailSender thay bằng mock): duyệt → publisher đẩy sang Kafka → consumer gửi 2 mail → phiếu Hoàn tất, quy trình kết thúc ở bước Hoàn tất, lịch sử và audit ghi người làm là Hệ thống. Gửi cùng sự kiện 2 lần → mail chỉ gửi 1 lần. Từ chối → người tạo nhận 1 mail kèm lý do. Gửi mail lỗi lần đầu → Spring Kafka gửi lại, phiếu vẫn sang Hoàn tất. Gán role đầu tiên → mail kích hoạt tới đúng người. Kafka chưa sẵn sàng → `published_at` vẫn rỗng, lượt sau gửi được (test nhanh của `OutboxPublisher`, vì tắt rồi bật lại Kafka của Testcontainers thì đổi cổng).
+20. Outbox tới mail (Kafka của Testcontainers, JavaMailSender thay bằng mock): duyệt → publisher đẩy sang Kafka → consumer gửi 2 mail → phiếu Hoàn tất, quy trình kết thúc ở bước Hoàn tất, lịch sử và audit ghi người làm là Hệ thống. Gửi cùng sự kiện 2 lần → mail chỉ gửi 1 lần. Từ chối → người tạo nhận 1 mail kèm lý do. Gửi mail lỗi lần đầu → Spring Kafka gửi lại, phiếu vẫn sang Hoàn tất. Địa chỉ của khách bị từ chối → người tạo được báo, phiếu vẫn sang Hoàn tất, phiếu sau vẫn có mail. Gán role đầu tiên → mail kích hoạt tới đúng người. Kafka chưa sẵn sàng → `published_at` vẫn rỗng, lượt sau gửi được (test nhanh của `OutboxPublisher`, vì tắt rồi bật lại Kafka của Testcontainers thì đổi cổng).
 21. Lỗi database không lộ CCCD: tạo 2 khách trùng CCCD trên Postgres thật, đọc log bằng `OutputCaptureExtension`: không có chuỗi 12 số đó; API trả 409 "Số CCCD đã có hồ sơ khách hàng".
 22. 4 chỗ nối: `GET /api/tickets?customerId=`, `?accountId=` ra đúng phiếu; `status-history` đúng thứ tự; chi tiết tài khoản có Mở bởi, Duyệt mở bởi.
 

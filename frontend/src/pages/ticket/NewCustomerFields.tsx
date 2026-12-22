@@ -132,6 +132,8 @@ function NewCustomerFields({ branchName, accountTypeOptions, customerCheck, onCu
           <Form.Item name={['newCustomer', 'email']} label="Email nhận thông báo" rules={[
             { required: true, message: 'Vui lòng nhập email' },
             { type: 'email', message: 'Email chưa đúng dạng' },
+            // Chỉ nhận ký tự gõ được trên bàn phím không dấu: máy chủ mail từ chối địa chỉ có dấu.
+            { pattern: /^[ -~]*$/, message: 'Email không được có dấu hoặc ký tự lạ' },
             { max: 150, message: 'Email tối đa 150 ký tự' },
           ]}>
             <Input />

@@ -212,6 +212,7 @@ public class ImportBatchService {
      * để 2 lô có chung CCCD gửi cùng lúc không cùng qua QT-13, kiểm lại các dòng hợp lệ. Có dòng vừa thành lỗi thì
      * đổi các dòng đó sang Lỗi và trả số dòng (I2): không ném exception để transaction vẫn lưu việc đổi dòng.
      * Còn lại thì tạo phiếu lô (TicketService.createBatch, có audit CREATE) và chuyển lô sang Đã gửi.
+     * Khóa trước rồi mới đọc lô: 2 lần gửi cùng một lô cùng lúc thì lần sau thấy phiếu của lần đầu và nhận 409.
      */
     @Transactional
     public ImportSubmitResult submit(Long id, String requestingUnit) {
@@ -219,7 +220,8 @@ public class ImportBatchService {
         if (uploader.branchId() == null) {
             throw new BusinessException(HttpStatus.CONFLICT, "Bạn chưa được gán chi nhánh nên chưa tạo được phiếu");
         }
-        ImportBatchRow batch = requireBatch(importBatchMapper.lockBatch(id));
+        importBatchMapper.lockBatch(id);
+        ImportBatchRow batch = requireBatch(importBatchMapper.findBatch(id));
         requireUploader(batch, uploader, ONLY_UPLOADER_SUBMITS);
         requireSubmittable(batch);
         importBatchMapper.lockSubmissions(SUBMISSION_LOCK_KEY);

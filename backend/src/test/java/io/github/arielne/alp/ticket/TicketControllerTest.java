@@ -302,6 +302,34 @@ class TicketControllerTest {
     }
 
     @Test
+    @DisplayName("Email của khách mới có dấu thì 400 ở cả tạo phiếu và sửa, gửi lại")
+    void emailWithAccentReturns400() throws Exception {
+        // Chuẩn bị
+        String newCustomer = """
+                {"fullName": "Đỗ Thị Bình", "dateOfBirth": "1990-03-15", "gender": "Nữ", "cccd": "099190000002",
+                 "idIssueDate": "2021-04-10", "idIssuePlace": "Cục CS QLHC", "phone": "0900000002",
+                 "email": "bình@nhdemo.local", "address": "12 Đường Giả"}""";
+        String create = """
+                {"type": "MO_TAI_KHOAN", "accountTypeId": 1, "reason": "Khách mở tài khoản", "confirmed": true,
+                 "newCustomer": %s}""".formatted(newCustomer);
+        String resubmit = """
+                {"accountTypeId": 1, "reason": "Khách mở tài khoản", "confirmed": true, "newCustomer": %s}"""
+                .formatted(newCustomer);
+
+        // Chạy và kiểm tra kết quả
+        for (MockMultipartHttpServletRequestBuilder request : List.of(createRequest(create),
+                resubmitRequest(resubmit))) {
+            mockMvc.perform(request.with(csrf()).with(as("MAKER")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("newCustomer.email"))
+                    .andExpect(jsonPath("$.fieldErrors[0].message").value("Email không được có dấu hoặc ký tự lạ"));
+        }
+        verify(ticketService, never()).create(any(), any());
+        verify(ticketRevisionService, never()).resubmit(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("Loại phiếu lạ trong JSON thì 400")
     void unknownTicketTypeReturns400() throws Exception {
         // Chuẩn bị

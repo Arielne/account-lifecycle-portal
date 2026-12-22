@@ -120,6 +120,26 @@ class ImportRowCheckerTest {
     }
 
     @Test
+    @DisplayName("Test 4: email có dấu ở phần tên hoặc tên miền, có ký tự ẩn thì là dòng lỗi")
+    void emailWithAccentIsError() {
+        // Chuẩn bị: \u200b là ký tự không nhìn thấy, hay dính theo khi chép từ trang web
+        List<ImportSourceRow> sources = List.of(
+                withCell(2, ImportColumns.EMAIL, "tên.khách@example.com"),
+                withCell(3, ImportColumns.EMAIL, "khach@exámple.com"),
+                withCell(4, ImportColumns.EMAIL, "khach\u200b@example.com"));
+
+        // Chạy
+        List<ImportRowRecord> rows = checker.check(9L, sources);
+
+        // Kiểm tra kết quả
+        for (ImportRowRecord row : rows) {
+            assertEquals("ERROR", row.getResult());
+            assertEquals("Email không được có dấu hoặc ký tự lạ", row.getErrorReason());
+            assertNull(row.getEmail());
+        }
+    }
+
+    @Test
     @DisplayName("Test 4, I3: CCCD lặp trong file thì mọi dòng có số đó đều lỗi, kèm các dòng còn lại")
     void duplicateCccdMarksEveryRow() {
         // Chuẩn bị

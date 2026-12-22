@@ -42,7 +42,7 @@ public class EmployeeEventListener {
             return;
         }
         try {
-            accountActivationMailer.sendAccountActivated(employee.getEmail(), employee.getFullName(),
+            accountActivationMailer.sendAccountActivated(employeeId, employee.getEmail(), employee.getFullName(),
                     event.payload().path("roleLabels").asText());
         } catch (MailException exception) {
             log.warn("Chưa gửi được mail kích hoạt cho nhân viên {}, Spring Kafka sẽ thử lại: {}", employeeId,

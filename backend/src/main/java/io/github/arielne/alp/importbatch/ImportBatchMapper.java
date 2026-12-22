@@ -17,8 +17,8 @@ public interface ImportBatchMapper {
     /** Một lô kèm người tải lên và phiếu lô; không có thì null. */
     ImportBatchRow findBatch(Long id);
 
-    /** Như findBatch nhưng khóa dòng lô tới hết transaction (SELECT ... FOR UPDATE), cho bước gửi. */
-    ImportBatchRow lockBatch(Long id);
+    /** Khóa dòng lô tới hết transaction (SELECT ... FOR UPDATE) cho bước gửi; đọc lô bằng findBatch sau khi khóa. */
+    Long lockBatch(Long id);
 
     /** Số dòng đã kiểm, cho thanh tiến độ. */
     int updateProgress(@Param("id") Long id, @Param("checkedRows") int checkedRows);

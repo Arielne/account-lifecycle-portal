@@ -68,6 +68,13 @@ spring:
   mail:
     host: localhost
     port: 1025
+    properties:
+      # Mặc định thư viện mail chờ vô hạn: máy chủ mail nhận kết nối rồi im lặng thì luồng đọc Kafka đứng mãi, mọi mail
+      # sau không đi. Có hạn chờ (mili giây) thì báo lỗi và Spring Kafka gửi lại sau: 5 giây để nối, 30 giây cho mỗi lần
+      # chờ trả lời hoặc ghi. Không đặt ngắn hơn: máy chủ chậm nhưng đã nhận mail thì khách nhận 2 mail giống nhau.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 30000
+      mail.smtp.writetimeout: 30000
   # Kafka (Outbox pattern, spec phiếu mục 9). Trên máy Kafka ở localhost:9092; trong Docker, Compose đặt
   # SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:19092. Key và value của message đều là chuỗi (mặc định của Spring Boot).
   kafka:

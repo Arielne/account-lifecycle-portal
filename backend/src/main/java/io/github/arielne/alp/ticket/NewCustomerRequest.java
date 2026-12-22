@@ -14,6 +14,7 @@ import java.time.LocalDate;
 /**
  * Hồ sơ khách mới trong phiếu Mở tài khoản (CN-11, spec phiếu mục 7.1). Quy tắc giống Form ở màn Tạo phiếu.
  * gender: "Nam", "Nữ" hoặc rỗng. Họ tên, nơi cấp, địa chỉ còn được chuẩn hóa ở customer trước khi lưu.
+ * email: @Email cho qua chữ có dấu, còn máy chủ mail từ chối địa chỉ đó, nên có thêm @Pattern.
  */
 public record NewCustomerRequest(
         @NotBlank(message = "Vui lòng nhập họ tên")
@@ -46,6 +47,7 @@ public record NewCustomerRequest(
 
         @NotBlank(message = "Vui lòng nhập email")
         @Email(message = "Email chưa đúng dạng")
+        @Pattern(regexp = "\\p{ASCII}*", message = "Email không được có dấu hoặc ký tự lạ")
         @Size(max = 150, message = "Email tối đa 150 ký tự")
         String email,
 
