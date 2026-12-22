@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { readApiError } from '../../api/apiError.ts'
 import AccountStatusTag from '../../components/AccountStatusTag.tsx'
 import type { AccountStatus } from '../../components/accountStatus.ts'
+import { maskCccd } from '../../components/cccd.ts'
 import CodeText from '../../components/CodeText.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import { formatLocalDate } from '../catalog/format.ts'
@@ -69,6 +70,8 @@ function CustomerListPage() {
         <Table
           rowKey="id"
           size="middle"
+          // Khung hẹp hơn 800px thì bảng cuộn ngang bên trong Card, không tràn ra ngoài trang.
+          scroll={{ x: 800 }}
           loading={customersQuery.isPending}
           columns={COLUMNS}
           dataSource={customersQuery.data?.items ?? []}
@@ -88,12 +91,15 @@ function CustomerListPage() {
 
 /**
  * Chọn tìm theo Họ tên hoặc Số CCCD ghép với ô tìm. Đổi lựa chọn thì xóa ô tìm.
- * Chế độ CCCD kiểm đủ 12 số trước khi tìm; backend vẫn kiểm lại (QT-07). Ô trống thì liệt kê mọi khách.
+ * Chế độ CCCD kiểm đủ 12 số trước khi tìm; backend vẫn kiểm lại (QT-07). Số CCCD hiện đủ khi đang gõ, che phần giữa
+ * khi rời ô (QT-05). Ô trống thì liệt kê mọi khách.
  */
 function SearchBar({ onSearch }: { onSearch: (search: ExecutedSearch) => void }) {
   const [searchBy, setSearchBy] = useState<CustomerSearchBy>('NAME')
   const [inputValue, setInputValue] = useState('')
+  const [focused, setFocused] = useState(false)
   const [hasError, setHasError] = useState(false)
+  const shownValue = searchBy === 'CCCD' && !focused ? maskCccd(inputValue) : inputValue
 
   function changeSearchBy(newSearchBy: CustomerSearchBy) {
     setSearchBy(newSearchBy)
@@ -135,9 +141,12 @@ function SearchBar({ onSearch }: { onSearch: (search: ExecutedSearch) => void })
             allowClear
             placeholder={searchBy === 'NAME' ? 'Nhập họ tên' : 'Nhập đủ 12 số CCCD'}
             style={{ width: 320 }}
-            value={inputValue}
+            value={shownValue}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
             onChange={(event) => setInputValue(event.target.value)}
-            onSearch={search}
+            // Tìm theo chữ đã gõ, không theo chữ đang hiện: ô có thể đang che. Bấm dấu xóa thì tìm với ô trống.
+            onSearch={(_shownText, _event, info) => search(info?.source === 'clear' ? '' : inputValue)}
           />
         </Space.Compact>
       </Form.Item>

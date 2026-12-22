@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 // Dòng trên cho TypeScript biết mục `test` (cấu hình của Vitest) bên dưới.
+import { availableParallelism } from 'node:os'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -29,5 +30,8 @@ export default defineConfig({
     // Lần render đầu của Table, Form của AntD trong jsdom mất vài giây khi máy đang chạy backend và Vite;
     // mức mặc định 5 giây làm test trượt vì chậm chứ không phải vì sai. Nâng lên 20 giây cho mỗi test.
     testTimeout: 20000,
+    // Máy nhiều nhân mà mở hết luồng thì mỗi test chậm gấp mấy lần và vẫn quá 20 giây, trong khi tổng thời gian không
+    // nhanh hơn: tối đa 8 luồng.
+    maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
   },
 })

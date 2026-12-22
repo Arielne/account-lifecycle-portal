@@ -3,6 +3,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { CurrentUserContext, type CurrentUser } from '../auth/currentUser.ts'
@@ -116,6 +117,29 @@ describe('Màn Nhân viên', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Khóa' }))
     await waitFor(() => expect(lockEmployee).toHaveBeenCalled())
     expect(vi.mocked(lockEmployee).mock.calls[0][0]).toBe(1)
+  })
+
+  it('Khóa bị 409 vì Admin khác vừa khóa người này: báo câu của backend và tải lại bảng', async () => {
+    // Chuẩn bị
+    const headers = new AxiosHeaders()
+    vi.mocked(lockEmployee).mockRejectedValue(new AxiosError('Conflict', 'ERR_BAD_REQUEST', { headers }, null, {
+      status: 409,
+      statusText: 'Conflict',
+      headers: {},
+      config: { headers },
+      data: { status: 409, message: 'Nguyễn Thị Lan đã bị khóa từ trước', fieldErrors: [] },
+    }))
+    renderPage()
+    const lanRow = (await screen.findByText('Nguyễn Thị Lan')).closest('tr') as HTMLElement
+    vi.mocked(fetchEmployees).mockClear()
+
+    // Chạy
+    fireEvent.click(within(lanRow).getByRole('button', { name: 'Khóa' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Khóa' }))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Nguyễn Thị Lan đã bị khóa từ trước')).toBeInTheDocument()
+    await waitFor(() => expect(fetchEmployees).toHaveBeenCalledTimes(1))
   })
 })
 

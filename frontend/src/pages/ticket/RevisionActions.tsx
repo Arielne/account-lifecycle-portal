@@ -4,8 +4,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Alert, App, Button, Flex, Form, Input, Modal, Typography } from 'antd'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { readApiError, showApiError } from '../../api/apiError.ts'
+import { useSendOnce } from '../../api/useSendOnce.ts'
 import { ACCOUNT_STATUS_LABELS } from '../../components/accountStatus.ts'
 import { cancelTicket, TICKETS_QUERY_KEY, type TicketDetail } from './ticketApi.ts'
 
@@ -22,7 +23,7 @@ function RevisionActions({ ticket, onChanged }: RevisionActionsProps) {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [cancelForm] = Form.useForm<{ reason: string }>()
 
-  const cancelMutation = useMutation({
+  const cancelMutation = useSendOnce({
     mutationFn: (reason: string) => cancelTicket(ticket.id, reason),
     onSuccess: () => {
       setCancelOpen(false)

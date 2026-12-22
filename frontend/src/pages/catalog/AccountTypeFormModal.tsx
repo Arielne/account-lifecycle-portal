@@ -1,8 +1,9 @@
 // Modal thêm, sửa loại tài khoản (CN-20, màn 3.2).
 // Form kiểm tra trước cùng quy tắc với backend; backend vẫn kiểm lại, lỗi trả về thì hiện dưới đúng ô (QT-07).
 import { App, Form, Input, InputNumber, Modal } from 'antd'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { showApiError } from '../../api/apiError.ts'
+import { useSendOnce } from '../../api/useSendOnce.ts'
 import {
   ACCOUNT_TYPES_QUERY_KEY,
   createAccountType,
@@ -23,8 +24,8 @@ function AccountTypeFormModal({ accountType, onClose }: AccountTypeFormModalProp
   const queryClient = useQueryClient()
   const isEdit = accountType !== null
 
-  // useMutation: gọi API ghi, kèm việc làm khi thành công (làm mới danh sách, đóng Modal) hoặc khi lỗi.
-  const saveMutation = useMutation({
+  // Gọi API ghi, kèm việc làm khi thành công (làm mới danh sách, đóng Modal) hoặc khi lỗi; bấm đúp chỉ gửi một lần.
+  const saveMutation = useSendOnce({
     mutationFn: (values: AccountTypeFormValues) =>
       accountType ? updateAccountType(accountType.id, values) : createAccountType(values),
     onSuccess: () => {

@@ -1,7 +1,7 @@
 // Màn Sửa và gửi lại phiếu (CN-12, màn 3.9 ở chế độ sửa, spec phiếu mục 10.2, D10): dùng lại các bước của màn Tạo phiếu,
 // bỏ bước chọn loại phiếu, điền sẵn từ edit-data, hiện lý do từ chối ở đầu. Không đổi loại phiếu, tài khoản, khách hàng.
 // Chỉ người tạo mở được (edit-data trả 403 với người khác); phiếu không còn Bị từ chối (409) thì báo và cho về chi tiết.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { Alert, App, Button, Card, Checkbox, Descriptions, Flex, Form, Result, Select, Spin, Steps, Typography } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -48,6 +48,8 @@ function EditTicketPage() {
     enabled: Number.isInteger(id),
     // Dữ liệu có hồ sơ khách đầy đủ (D2): không giữ lại trong bộ nhớ đệm sau khi rời màn.
     gcTime: 0,
+    // Chỉ đọc một lần lúc mở màn: Form đã điền sẵn thì đọc lại không để làm gì, mà lỗi thì mất chữ đang gõ.
+    staleTime: Infinity,
   })
 
   const apiError = readApiError(editQuery.error)
@@ -64,7 +66,7 @@ function EditTicketPage() {
     )
   }
   if (!Number.isInteger(id) || editQuery.isError) {
-    return <TicketLoadError error={editQuery.error} />
+    return <TicketLoadError error={editQuery.error} onRetry={() => void editQuery.refetch()} />
   }
   if (editQuery.isPending) {
     return (
@@ -89,6 +91,8 @@ function EditTicketForm({ data }: { data: TicketEditData }) {
   const accountTypesQuery = useQuery({ queryKey: ACCOUNT_TYPES_QUERY_KEY, queryFn: fetchAccountTypes })
   const accountTypeOptions = (accountTypesQuery.data ?? []).map((type) => ({ value: type.id, label: type.name }))
 
+  // Bấm Gửi lại hai lần sát nhau chỉ gửi một lần, như màn Tạo phiếu; gửi lỗi thì gửi lại được.
+  const hasSent = useRef(false)
   const resubmitMutation = useMutation({
     mutationFn: (values: EditTicketFormValues) =>
       resubmitTicket(data.id, toResubmitData(values, data), selectedFiles(values.files)),
@@ -99,7 +103,10 @@ function EditTicketForm({ data }: { data: TicketEditData }) {
       void queryClient.invalidateQueries({ queryKey: [PENDING_REVIEW_QUERY_KEY] })
       navigate(`/phieu/${data.id}`)
     },
-    onError: (error) => showApiError(error, message, form),
+    onError: (error) => {
+      hasSent.current = false
+      showApiError(error, message, form)
+    },
   })
 
   /** Kiểm các ô của bước đang mở; đúng thì sang bước sau, ở bước cuối thì gửi lại. */
@@ -113,6 +120,10 @@ function EditTicketForm({ data }: { data: TicketEditData }) {
       setStep(step + 1)
       return
     }
+    if (hasSent.current) {
+      return
+    }
+    hasSent.current = true
     resubmitMutation.mutate(form.getFieldsValue(true))
   }
 

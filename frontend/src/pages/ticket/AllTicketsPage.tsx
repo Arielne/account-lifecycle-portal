@@ -8,6 +8,7 @@ import { Button, Card, DatePicker, Flex, Form, Input, Segmented, Select } from '
 import dayjs from 'dayjs'
 import type { Dayjs } from 'dayjs'
 import { useQuery } from '@tanstack/react-query'
+import { DATE_FILTER_LIMITS, isFilterableDate } from '../../components/dateFilterLimits.ts'
 import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import { TICKET_STATUS_LABELS, type TicketStatus } from '../../components/ticketStatus.ts'
@@ -128,14 +129,14 @@ function readPositiveNumber(text: string | null): number | undefined {
 }
 
 /**
- * Ngày dạng 2026-11-05 có thật. dayjs không báo lỗi với ngày như 2026-13-45 mà tự lăn sang ngày khác, nên đổi lại
- * thành chữ rồi so với chữ ban đầu: khác nhau là ngày không có thật.
+ * Ngày dạng 2026-11-05 có thật và nằm trong khoảng backend nhận. dayjs không báo lỗi với ngày như 2026-13-45 mà tự lăn
+ * sang ngày khác, nên đổi lại thành chữ rồi so với chữ ban đầu: khác nhau là ngày không có thật.
  */
 function readDate(text: string | null): string | undefined {
   if (text === null || !DATE_PATTERN.test(text) || dayjs(text).format('YYYY-MM-DD') !== text) {
     return undefined
   }
-  return text
+  return isFilterableDate(text) ? text : undefined
 }
 
 /** Bộ lọc và số trang thành tham số URL; ô trống và trang 1 thì không ghi cho URL gọn. */
@@ -216,6 +217,7 @@ function FilterBar({ filters, branches, onChange }: FilterBarProps) {
       </Form.Item>
       <Form.Item label="Ngày tạo">
         <DatePicker.RangePicker
+          {...DATE_FILTER_LIMITS}
           format="DD/MM/YYYY"
           value={range}
           onChange={(dates) => onChange({

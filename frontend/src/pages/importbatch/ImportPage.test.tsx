@@ -1,7 +1,7 @@
 // Test 20 của spec import: màn Import Excel (mục 10.2). Trình duyệt chặn trước file sai đuôi, quá 5 MB; tải lên thì mã
 // lô vào URL và màn hỏi lại tới khi kiểm tra xong; mở lại đường dẫn ?lo= vẫn thấy lô; không có dòng hợp lệ thì khóa nút
-// Gửi; Gửi bị 409 thì báo và tải lại; lô FAILED báo lý do; lô không có thì báo ngay, không gọi lại. vi.mock thay các
-// hàm gọi API bằng hàm giả.
+// Gửi; Gửi bị 409 thì báo và tải lại; lô FAILED báo lý do; lô không có thì báo ngay, không gọi lại; lô đã gửi thì lọc
+// "Hợp lệ" vẫn thấy đủ dòng. vi.mock thay các hàm gọi API bằng hàm giả.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -294,5 +294,51 @@ describe('ImportPage', () => {
     // Kiểm tra kết quả
     expect(await screen.findByText('Kéo thả file Excel vào đây hoặc bấm để chọn')).toBeInTheDocument()
     expect(screen.getByText('/bao-cao/import')).toBeInTheDocument()
+  })
+
+  it('Lọc "Hợp lệ": lô chưa gửi hỏi các dòng hợp lệ', async () => {
+    // Chuẩn bị
+    vi.mocked(fetchImportBatch).mockResolvedValue(CHECKED)
+    renderAt('/bao-cao/import?lo=5')
+
+    // Chạy
+    fireEvent.click(await screen.findByRole('radio', { name: 'Hợp lệ 186' }))
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(fetchImportRows).toHaveBeenLastCalledWith(5, 'VALID', '', 1))
+  })
+
+  it('Lọc "Hợp lệ" của lô đã duyệt: hỏi mọi dòng thuộc phiếu, vì dòng hợp lệ đã thành Đã tạo hoặc Đã bỏ', async () => {
+    // Chuẩn bị
+    vi.mocked(fetchImportBatch).mockResolvedValue({
+      ...CHECKED,
+      status: 'SUBMITTED',
+      ticketId: 42,
+      ticketCode: 'PYC-2026-0042',
+      ticketStatus: 'COMPLETED',
+      rowCounts: { CREATED: 186, ERROR: 14 },
+    })
+    renderAt('/bao-cao/import?lo=5')
+
+    // Chạy
+    fireEvent.click(await screen.findByRole('radio', { name: 'Hợp lệ 186' }))
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(fetchImportRows).toHaveBeenLastCalledWith(5, 'TICKET', '', 1))
+  })
+
+  it('Bảng các dòng tải lỗi: báo lỗi kèm nút Thử lại, bấm thì hiện bảng', async () => {
+    // Chuẩn bị
+    vi.mocked(fetchImportBatch).mockResolvedValue(CHECKED)
+    vi.mocked(fetchImportRows).mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue(ROWS)
+    renderAt('/bao-cao/import?lo=5')
+
+    // Chạy
+    expect(await screen.findByText('Không tải được dữ liệu. Vui lòng thử lại sau ít phút.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Nguyễn Hoàng Nam')).toBeInTheDocument()
+    expect(screen.queryByText('Không tải được dữ liệu. Vui lòng thử lại sau ít phút.')).not.toBeInTheDocument()
   })
 })

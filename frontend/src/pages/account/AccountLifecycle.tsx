@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import AccountStatusTag from '../../components/AccountStatusTag.tsx'
 import { ACCOUNT_STATUS_COLORS } from '../../components/accountStatus.ts'
 import CodeText from '../../components/CodeText.tsx'
+import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import { formatDateTime } from '../catalog/format.ts'
 import { ACCOUNT_STATUS_HISTORY_QUERY_KEY, fetchStatusHistory } from './accountApi.ts'
 import { lifecycleActorText, lifecycleNote, lifecycleStepName } from './accountLifecycle.ts'
@@ -17,6 +18,9 @@ function AccountLifecycle({ accountId }: { accountId: number }) {
   })
   if (historyQuery.isPending) {
     return <Spin />
+  }
+  if (historyQuery.isLoadingError) {
+    return <LoadErrorAlert onRetry={() => void historyQuery.refetch()} />
   }
   const items = historyQuery.data ?? []
   if (items.length === 0) {

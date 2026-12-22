@@ -1,8 +1,9 @@
 // Test 13 (spec khách hàng tài khoản mục 7): Chi tiết tài khoản. Nút đúng theo trạng thái và role; có phiếu đang mở
 // thì khóa nút và hiện Alert (QT-03); Kiểm soát viên không thấy nút. Test 30 (spec phiếu): Lịch sử phiếu, Vòng đời,
-// Mở bởi, Duyệt mở bởi. Tài khoản không có thì hiện ngay trang không tìm thấy. vi.mock thay hàm gọi API bằng hàm giả;
+// Mở bởi, Duyệt mở bởi. Tài khoản không có thì hiện ngay trang không tìm thấy; Lịch sử phiếu, Vòng đời tải lỗi thì báo
+// lỗi chứ không ghi là chưa có. vi.mock thay hàm gọi API bằng hàm giả;
 // người đang đăng nhập đặt sẵn qua CurrentUserContext; MemoryRouter thay trình duyệt để kiểm trang chuyển tới.
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
 import { AxiosError, AxiosHeaders } from 'axios'
@@ -23,6 +24,8 @@ vi.mock('../ticket/ticketApi.ts', async (importOriginal) => {
   const original = await importOriginal<typeof import('../ticket/ticketApi.ts')>()
   return { ...original, fetchTickets: vi.fn() }
 })
+
+const LOAD_ERROR = 'Không tải được dữ liệu. Vui lòng thử lại sau ít phút.'
 
 function historyItem(values: Partial<AccountStatusHistoryItem>): AccountStatusHistoryItem {
   return {
@@ -76,7 +79,9 @@ function fieldText(label: string): string | null | undefined {
   return screen.getByText(label).closest('th')?.nextElementSibling?.textContent
 }
 
-function renderPage(accountItem: AccountItem, roles: AppRole[], history: AccountStatusHistoryItem[] = []) {
+/** beforeRender: đổi kết quả của API giả (ví dụ cho lỗi lần đầu) trước khi mở trang. */
+function renderPage(accountItem: AccountItem, roles: AppRole[], history: AccountStatusHistoryItem[] = [],
+                    beforeRender: () => void = () => {}) {
   vi.mocked(fetchAccount).mockResolvedValue(accountItem)
   vi.mocked(fetchStatusHistory).mockResolvedValue(history)
   vi.mocked(fetchTickets).mockResolvedValue({
@@ -84,6 +89,7 @@ function renderPage(accountItem: AccountItem, roles: AppRole[], history: Account
     total: 3,
     statusCounts: { PENDING_APPROVAL: 0, REJECTED: 0, APPROVED: 0, COMPLETED: 3, CANCELLED: 0 },
   })
+  beforeRender()
   const router = createMemoryRouter(
     [
       { path: '/tai-khoan/:id', element: <AccountDetailPage /> },
@@ -228,6 +234,24 @@ describe('AccountDetailPage', () => {
     expect(screen.getByText('Không phát sinh giao dịch trong 12 tháng')).toBeInTheDocument()
     expect(screen.getByText('Mở tài khoản')).toBeInTheDocument()
     expect(screen.getAllByText('Hệ thống')).toHaveLength(2)
+  })
+
+  it('Vòng đời, Lịch sử phiếu tải lỗi: hai chỗ đều báo lỗi, không ghi là chưa có; bấm Thử lại thì hiện', async () => {
+    // Chuẩn bị, chạy: cả hai API lỗi lần đầu
+    renderPage(account({}), ['MAKER'], [historyItem({ id: 1 })], () => {
+      vi.mocked(fetchStatusHistory).mockRejectedValueOnce(new Error('Network Error'))
+      vi.mocked(fetchTickets).mockRejectedValueOnce(new Error('Network Error'))
+    })
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(screen.getAllByText(LOAD_ERROR)).toHaveLength(2))
+    expect(screen.queryByText('Chưa có dữ liệu')).not.toBeInTheDocument()
+    expect(screen.queryByText('Chưa có phiếu')).not.toBeInTheDocument()
+
+    // Chạy, kiểm tra: tải lại từng chỗ
+    screen.getAllByRole('button', { name: 'Thử lại' }).forEach((button) => fireEvent.click(button))
+    expect(await screen.findByText('Mở tài khoản')).toBeInTheDocument()
+    expect(await screen.findByText('Lịch sử phiếu (3)')).toBeInTheDocument()
   })
 
   it('Tài khoản Đã đóng: dòng ghi ngày đóng, không còn nút nào', async () => {

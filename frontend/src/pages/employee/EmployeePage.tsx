@@ -58,7 +58,11 @@ function EmployeePage() {
       message.success(target.lock ? 'Đã khóa nhân viên' : 'Đã mở khóa nhân viên')
       queryClient.invalidateQueries({ queryKey: EMPLOYEES_QUERY_KEY })
     },
-    onError: (error) => showApiError(error, message),
+    onError: (error) => {
+      showApiError(error, message)
+      // Hay gặp nhất là Admin khác vừa khóa hoặc mở khóa người này trước: tải lại để bảng hiện trạng thái đúng.
+      queryClient.invalidateQueries({ queryKey: EMPLOYEES_QUERY_KEY })
+    },
   })
 
   /** Khóa, mở khóa đều hỏi xác nhận (màn 3.13); nút xác nhận ghi đúng động từ. */
@@ -123,6 +127,8 @@ function EmployeePage() {
         <Table
           rowKey="id"
           size="middle"
+          // Khung hẹp hơn 800px thì bảng cuộn ngang bên trong Card, không tràn ra ngoài trang.
+          scroll={{ x: 800 }}
           loading={employeesQuery.isPending}
           columns={buildColumns(currentUser.keycloakId, actions)}
           dataSource={filterEmployees(employees, filters)}

@@ -53,6 +53,17 @@ function renderAt(path: string) {
   )
 }
 
+/** Gõ 2 đầu của ô Ngày tạo, mỗi đầu một lần Enter như người dùng gõ tay. */
+function typeRange(from: string, to: string) {
+  const [fromInput, toInput] = [...document.querySelectorAll<HTMLInputElement>('.ant-picker-range input')]
+  for (const [input, text] of [[fromInput, from], [toInput, to]] as const) {
+    fireEvent.mouseDown(input)
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: text } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', keyCode: 13 })
+  }
+}
+
 describe('AllTicketsPage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
@@ -81,10 +92,27 @@ describe('AllTicketsPage', () => {
 
   it('Giá trị lạ trên URL (người dùng sửa tay) thì bỏ qua, không gửi lên API', async () => {
     // Chuẩn bị, chạy
-    renderAt('/phieu?trang-thai=XYZ&ma=PYC%25&loai=XOA&tu=2026-13-45&trang=abc')
+    renderAt('/phieu?trang-thai=XYZ&ma=PYC%25&loai=XOA&tu=2026-13-45&den=2101-01-01&trang=abc')
 
     // Kiểm tra kết quả
     await waitFor(() => expect(fetchTickets).toHaveBeenCalledWith({ statuses: [] }, 1))
+  })
+
+  it('Gõ khoảng ngày ngoài năm 1900–2100 thì ô không nhận, giữ khoảng đang lọc', async () => {
+    // Chuẩn bị: đang lọc theo một khoảng ngày
+    renderAt('/phieu?tu=2026-11-01&den=2026-11-07')
+    await screen.findByText('Tất cả (10)')
+
+    // Chạy: gõ một khoảng ngoài giới hạn, rồi một khoảng trong giới hạn
+    typeRange('01/01/1800', '31/12/1800')
+    typeRange('02/11/2026', '08/11/2026')
+
+    // Kiểm tra kết quả: chỉ gọi API cho 2 khoảng trong giới hạn
+    await waitFor(() => expect(fetchTickets).toHaveBeenLastCalledWith(
+      { statuses: [], createdFrom: '2026-11-02', createdTo: '2026-11-08' }, 1,
+    ))
+    const filteredFrom = vi.mocked(fetchTickets).mock.calls.map(([filters]) => filters.createdFrom)
+    expect(filteredFrom).toEqual(['2026-11-01', '2026-11-02'])
   })
 
   it('I8: lọc phiếu lô theo Đơn vị đề nghị đọc từ URL; gõ đơn vị khác rồi Enter thì lọc lại từ trang 1', async () => {

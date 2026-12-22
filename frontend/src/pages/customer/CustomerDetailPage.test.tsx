@@ -1,6 +1,7 @@
 // Test màn Chi tiết khách hàng (spec khách hàng tài khoản mục 4): thông tin đã che, nút "Mở thêm tài khoản" chỉ
 // Giao dịch viên thấy và sang Tạo phiếu điền sẵn khách; tab Tài khoản gọi API tài khoản theo khách, hiện phiếu đang mở;
-// tab Phiếu yêu cầu gọi API phiếu theo khách (spec phiếu test 30).
+// tab Phiếu yêu cầu gọi API phiếu theo khách (spec phiếu test 30); tab tải lỗi thì báo lỗi, không ghi "Khách chưa có
+// tài khoản nào".
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -89,7 +90,8 @@ function CreateTicketStub() {
   return <p>Đã sang {`${location.pathname}${location.search}`}</p>
 }
 
-function renderPage(roles: AppRole[]) {
+/** beforeRender: đổi kết quả của API giả (ví dụ cho lỗi lần đầu) trước khi mở trang. */
+function renderPage(roles: AppRole[], beforeRender: () => void = () => {}) {
   vi.mocked(fetchCustomer).mockResolvedValue(CUSTOMER)
   vi.mocked(fetchAccounts).mockResolvedValue({ items: [BLOCKING_ACCOUNT], total: 1 })
   vi.mocked(fetchTickets).mockResolvedValue({
@@ -97,6 +99,7 @@ function renderPage(roles: AppRole[]) {
     total: 1,
     statusCounts: { PENDING_APPROVAL: 1, REJECTED: 0, APPROVED: 0, COMPLETED: 0, CANCELLED: 0 },
   })
+  beforeRender()
   const router = createMemoryRouter(
     [
       { path: '/khach-hang/:id', element: <CustomerDetailPage /> },
@@ -158,5 +161,30 @@ describe('CustomerDetailPage', () => {
     await waitFor(() => expect(fetchTickets).toHaveBeenCalledWith({ statuses: [], customerId: 1 }, 1))
     const links = await screen.findAllByRole('link', { name: 'PYC-2026-0418' })
     expect(links[0]).toHaveAttribute('href', '/phieu/9')
+  })
+
+  it('Tab Tài khoản tải lỗi: báo lỗi, không ghi "Khách chưa có tài khoản nào"; bấm Thử lại thì có bảng', async () => {
+    // Chuẩn bị, chạy
+    renderPage(['MAKER'], () => vi.mocked(fetchAccounts).mockRejectedValueOnce(new Error('Network Error')))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Không tải được dữ liệu. Vui lòng thử lại sau ít phút.')).toBeInTheDocument()
+    expect(screen.queryByText('Khách chưa có tài khoản nào')).not.toBeInTheDocument()
+
+    // Chạy, kiểm tra: tải lại
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+    expect(await screen.findByText('1099000001')).toBeInTheDocument()
+  })
+
+  it('Tab Phiếu yêu cầu tải lỗi: báo lỗi, không ghi "Chưa có phiếu"', async () => {
+    // Chuẩn bị
+    renderPage(['MAKER'], () => vi.mocked(fetchTickets).mockRejectedValue(new Error('Network Error')))
+
+    // Chạy
+    fireEvent.click(await screen.findByRole('tab', { name: /Phiếu yêu cầu/ }))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Không tải được dữ liệu. Vui lòng thử lại sau ít phút.')).toBeInTheDocument()
+    expect(screen.queryByText('Chưa có phiếu')).not.toBeInTheDocument()
   })
 })

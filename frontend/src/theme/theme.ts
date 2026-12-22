@@ -51,6 +51,8 @@ export const theme: ThemeConfig = {
       rowHoverBg: '#F3F7FD',
       cellPaddingInlineMD: 16,
     },
+    // Số đỏ ở menu (Chờ duyệt, Nhân viên): bỏ viền trắng mặc định của AntD, trên nền menu tối nó thành vòng tròn kép.
+    Badge: { colorBorderBg: 'transparent' },
     Descriptions: { labelBg: '#F7F8FA' },
     Card: { headerFontSize: 16 },
     Statistic: { contentFontSize: 28 },

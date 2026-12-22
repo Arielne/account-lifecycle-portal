@@ -1,12 +1,14 @@
 // Màn Sửa và gửi lại (CN-12, D2, D3, D10): điền sẵn từ edit-data, hiện lý do từ chối; số CCCD của chính hồ sơ phiếu
 // báo "đang chờ duyệt" thì không chặn; bỏ giấy tờ cũ, thêm giấy tờ mới rồi gửi đúng dữ liệu; người khác (403) thấy
-// trang 403; phiếu không còn Bị từ chối (409) thì báo. vi.mock thay các hàm gọi API bằng hàm giả.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+// trang 403; phiếu không còn Bị từ chối (409) thì báo. Quay lại tab không đọc lại phiếu nên không mất chữ đang gõ; bấm
+// Gửi lại hai lần sát nhau chỉ gửi một lần. vi.mock thay các hàm gọi API bằng hàm giả.
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clickTwiceQuickly } from '../../testing/clickTwiceQuickly.ts'
 import { CurrentUserContext, type CurrentUser } from '../auth/currentUser.ts'
 import { fetchAccountTypes } from '../catalog/accountTypeApi.ts'
 import EditTicketPage from './EditTicketPage.tsx'
@@ -152,6 +154,23 @@ describe('EditTicketPage', () => {
     expect(await screen.findByText('Cần đính kèm ít nhất 1 giấy tờ')).toBeInTheDocument()
   })
 
+  it('Ô Giấy tờ đính kèm chỉ có dấu sao bắt buộc khi đã bỏ hết giấy tờ cũ', async () => {
+    // Chuẩn bị: phiếu còn 1 giấy tờ cũ, đi tới bước giấy tờ
+    vi.mocked(fetchEditData).mockResolvedValue({ ...NEW_CUSTOMER_TICKET, type: 'PHONG_TOA', newCustomer: null,
+      fromStatus: 'ACTIVE', toStatus: 'BLOCKED', accountNumber: '1020000001' })
+    renderEdit()
+    await screen.findByText(/Phiếu này chỉ sửa được lý do và giấy tờ/)
+    fireEvent.click(nextButton())
+    const label = (await screen.findByText('Giấy tờ đính kèm')).closest('label')
+    expect(label).not.toHaveClass('ant-form-item-required')
+
+    // Chạy
+    fireEvent.click(screen.getByRole('checkbox', { name: /Bỏ don-cu.pdf/ }))
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(label).toHaveClass('ant-form-item-required'))
+  })
+
   it('Người khác người tạo (edit-data trả 403) thấy trang 403', async () => {
     // Chuẩn bị, chạy
     vi.mocked(fetchEditData).mockRejectedValue(apiError(403, 'Chỉ người tạo phiếu được sửa'))
@@ -171,5 +190,54 @@ describe('EditTicketPage', () => {
 
     // Kiểm tra kết quả
     await waitFor(() => expect(screen.getByText('Trang chi tiết phiếu')).toBeInTheDocument())
+  })
+
+  it('Đang sửa mà sang tab khác rồi quay lại: không đọc lại phiếu, chữ đang gõ vẫn còn', async () => {
+    // Chuẩn bị: lần đọc đầu được, từ lần sau backend lỗi
+    vi.mocked(fetchEditData).mockResolvedValueOnce(NEW_CUSTOMER_TICKET).mockRejectedValue(apiError(500, 'Lỗi hệ thống'))
+    renderEdit()
+    fireEvent.change(await screen.findByDisplayValue('Lê Minh Thử'), { target: { value: 'Lê Minh Thử Sửa' } })
+
+    // Chạy: người dùng rời tab rồi quay lại
+    await act(async () => {
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+
+    // Kiểm tra kết quả
+    expect(screen.getByDisplayValue('Lê Minh Thử Sửa')).toBeInTheDocument()
+    expect(fetchEditData).toHaveBeenCalledTimes(1)
+  })
+
+  it('Mở màn mà backend lỗi: báo lỗi kèm nút Thử lại, bấm thì tải lại phiếu', async () => {
+    // Chuẩn bị
+    vi.mocked(fetchEditData).mockRejectedValueOnce(apiError(500, 'Lỗi hệ thống')).mockResolvedValue(NEW_CUSTOMER_TICKET)
+    renderEdit()
+
+    // Chạy
+    fireEvent.click(await screen.findByRole('button', { name: 'Thử lại' }))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByDisplayValue('Lê Minh Thử')).toBeInTheDocument()
+  })
+
+  it('Bấm nút Gửi lại hai lần sát nhau: chỉ gửi một lần', async () => {
+    // Chuẩn bị: phiếu Phong tỏa, đi tới bước cuối và tick xác nhận
+    vi.mocked(fetchEditData).mockResolvedValue({ ...NEW_CUSTOMER_TICKET, type: 'PHONG_TOA', newCustomer: null,
+      fromStatus: 'ACTIVE', toStatus: 'BLOCKED', accountNumber: '1020000001' })
+    vi.mocked(resubmitTicket).mockResolvedValue()
+    renderEdit()
+    await screen.findByText(/Phiếu này chỉ sửa được lý do và giấy tờ/)
+    fireEvent.click(nextButton())
+    await screen.findByRole('checkbox', { name: /Bỏ don-cu.pdf/ })
+    fireEvent.click(nextButton())
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Tôi đã đối chiếu/ }))
+
+    // Chạy
+    await clickTwiceQuickly(nextButton())
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Trang chi tiết phiếu')).toBeInTheDocument()
+    expect(resubmitTicket).toHaveBeenCalledTimes(1)
   })
 })

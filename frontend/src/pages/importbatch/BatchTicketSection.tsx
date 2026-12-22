@@ -6,8 +6,9 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Alert, App, Badge, Button, Card, Descriptions, Flex, Input, Modal, Skeleton, Table, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { readApiError, showApiError } from '../../api/apiError.ts'
+import { useSendOnce } from '../../api/useSendOnce.ts'
 import AccountStatusTag from '../../components/AccountStatusTag.tsx'
 import CodeText from '../../components/CodeText.tsx'
 import { saveFile } from '../../components/fileSave.ts'
@@ -153,7 +154,7 @@ function BatchCustomers({ ticket, batch }: BatchProps) {
     placeholderData: keepPreviousData,
   })
 
-  const resubmitMutation = useMutation({
+  const resubmitMutation = useSendOnce({
     mutationFn: () => resubmitImportBatch(batch.id, excludedIds),
     onSuccess: () => {
       setConfirmOpen(false)
@@ -199,6 +200,7 @@ function BatchCustomers({ ticket, batch }: BatchProps) {
             </Button>
           )}
         </Flex>
+        {rowsQuery.isError && <LoadErrorAlert onRetry={() => void rowsQuery.refetch()} />}
         <Table
           rowKey="id"
           size="small"

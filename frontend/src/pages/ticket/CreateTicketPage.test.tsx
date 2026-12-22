@@ -1,20 +1,41 @@
 // Test 26 của spec phiếu: màn Tạo phiếu. Tham số URL mở thẳng bước 2 đã điền sẵn; tài khoản không hợp lệ thì báo
 // dưới ô và khóa Tiếp tục; ô CCCD che khi rời ô (QT-05); customer-check EXISTS khóa Tiếp tục, REUSABLE hiện Alert mà
 // vẫn đi tiếp; chưa tick xác nhận thì không gửi. Test 22 của spec import: CCCD đang trong phiếu lô (IN_BATCH) khóa
-// Tiếp tục. vi.mock thay các hàm gọi API bằng hàm giả.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+// Tiếp tục. Sửa số CCCD sau khi đã tìm ra khách thì bỏ khách cũ; bấm Gửi hai lần sát nhau chỉ có một phiếu; backend báo
+// lỗi ở ô của bước trước thì vẫn thấy câu lỗi. vi.mock thay các hàm gọi API bằng hàm giả.
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
+import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clickTwiceQuickly } from '../../testing/clickTwiceQuickly.ts'
+import { fetchAccounts } from '../account/accountApi.ts'
 import { CurrentUserContext, type CurrentUser } from '../auth/currentUser.ts'
 import { fetchAccountTypes } from '../catalog/accountTypeApi.ts'
+import { fetchCustomer, type CustomerDetail } from '../customer/customerApi.ts'
 import CreateTicketPage from './CreateTicketPage.tsx'
-import { checkCustomer, checkEligibility, createTicket, type TicketEligibility } from './ticketApi.ts'
+import {
+  checkCustomer,
+  checkEligibility,
+  createTicket,
+  type CustomerCheckResult,
+  type TicketEligibility,
+} from './ticketApi.ts'
 
 vi.mock('./ticketApi.ts', async (importOriginal) => {
   const original = await importOriginal<typeof import('./ticketApi.ts')>()
   return { ...original, checkEligibility: vi.fn(), checkCustomer: vi.fn(), createTicket: vi.fn() }
+})
+
+vi.mock('../customer/customerApi.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../customer/customerApi.ts')>()
+  return { ...original, fetchCustomer: vi.fn() }
+})
+
+vi.mock('../account/accountApi.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../account/accountApi.ts')>()
+  return { ...original, fetchAccounts: vi.fn() }
 })
 
 vi.mock('../catalog/accountTypeApi.ts', async (importOriginal) => {
@@ -28,6 +49,20 @@ const LAN: CurrentUser = {
   email: 'lan.nt@nhdemo.local',
   roles: ['MAKER'],
   branch: { id: 4, code: 'CN-TP', name: 'Chi nhánh Tân Phú' },
+}
+
+const BINH: CustomerDetail = {
+  id: 21,
+  fullName: 'Đỗ Thị Bình',
+  dateOfBirth: '1990-03-15',
+  gender: 'Nữ',
+  cccd: '0991****0002',
+  idIssueDate: '2023-11-07',
+  idIssuePlace: 'Nơi cấp thử',
+  phone: '090****002',
+  email: 'bin***@nhdemo.local',
+  branchName: 'Chi nhánh Tân Phú',
+  createdDate: '2024-01-10',
 }
 
 function eligibility(allowed: boolean): TicketEligibility {
@@ -68,7 +103,43 @@ function nextButton() {
   return screen.getByRole('button', { name: /Tiếp tục|Gửi phiếu/ })
 }
 
+/** Mở phiếu Phong tỏa đã điền sẵn tài khoản hợp lệ rồi đi tới bước 4. */
+async function goToLastStep() {
+  vi.mocked(checkEligibility).mockResolvedValue(eligibility(true))
+  renderAt('/phieu/tao-moi?loai=PHONG_TOA&taiKhoan=1020000050')
+  await goFromAccountToLastStep()
+}
+
+/** Bước 2 đã có số tài khoản: qua bước 3 rồi dừng ở bước 4 (Xác nhận), đã tick đối chiếu giấy tờ. */
+async function goFromAccountToLastStep() {
+  await screen.findByText(/Hợp lệ: trạng thái cho phép/)
+  fireEvent.click(nextButton())
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Lý do' }), { target: { value: 'Khách báo mất thẻ' } })
+  const pdf = new File(['%PDF-1.7'], 'don-de-nghi.pdf', { type: 'application/pdf' })
+  fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [pdf] } })
+  await screen.findByText('don-de-nghi.pdf')
+  fireEvent.click(nextButton())
+  fireEvent.click(await screen.findByRole('checkbox', { name: /Tôi đã đối chiếu/ }))
+}
+
+/** Phiếu Mở tài khoản: chọn Khách hàng đã có, gõ đủ 12 số CCCD vào ô tìm rồi rời ô. */
+async function searchExistingCustomer(cccd: string): Promise<HTMLElement> {
+  renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+  fireEvent.click(await screen.findByText('Khách hàng đã có'))
+  const cccdInput = await screen.findByRole('textbox', { name: 'Tìm khách hàng' })
+  fireEvent.focus(cccdInput)
+  fireEvent.change(cccdInput, { target: { value: cccd } })
+  fireEvent.blur(cccdInput)
+  return cccdInput
+}
+
 describe('CreateTicketPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(fetchCustomer).mockResolvedValue(BINH)
+    vi.mocked(fetchAccounts).mockResolvedValue({ items: [], total: 0 })
+  })
+
   it('?loai=PHONG_TOA&taiKhoan=... mở thẳng bước 2, số tài khoản điền sẵn và được kiểm ngay', async () => {
     // Chuẩn bị
     vi.mocked(checkEligibility).mockResolvedValue(eligibility(true))
@@ -201,5 +272,132 @@ describe('CreateTicketPage', () => {
       confirmed: true,
     })
     expect(files.map((file) => file.name)).toEqual(['don-de-nghi.pdf'])
+  })
+
+  it('Khách hàng đã có: tìm ra khách rồi sửa số CCCD thì bỏ khách cũ, không đi tiếp được với khách cũ', async () => {
+    // Chuẩn bị: chọn Khách hàng đã có, tìm ra Đỗ Thị Bình
+    vi.mocked(checkCustomer).mockResolvedValue({ state: 'EXISTS', customerId: 21, ticketCode: null })
+    const cccdInput = await searchExistingCustomer('099190000002')
+    expect(await screen.findByText('Đỗ Thị Bình')).toBeInTheDocument()
+
+    // Chạy: gõ dở số khác rồi bấm Tiếp tục
+    fireEvent.focus(cccdInput)
+    fireEvent.change(cccdInput, { target: { value: '0991900' } })
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(screen.queryByText('Đỗ Thị Bình')).not.toBeInTheDocument())
+    fireEvent.click(nextButton())
+    expect(await screen.findByText('Tìm khách hàng bằng số CCCD trước')).toBeInTheDocument()
+  })
+
+  it('Khách hàng đã có: kết quả tìm của số cũ về muộn thì không gán khách của số cũ', async () => {
+    // Chuẩn bị: lần tìm đầu chưa có kết quả
+    let finishFirstLookup: (result: CustomerCheckResult) => void = () => {}
+    vi.mocked(checkCustomer).mockImplementationOnce(() => new Promise((resolve) => {
+      finishFirstLookup = resolve
+    }))
+    const cccdInput = await searchExistingCustomer('099190000002')
+    await waitFor(() => expect(checkCustomer).toHaveBeenCalledTimes(1))
+
+    // Chạy: người dùng gõ sang số khác rồi kết quả của số cũ mới về
+    fireEvent.focus(cccdInput)
+    fireEvent.change(cccdInput, { target: { value: '0991900' } })
+    await act(async () => finishFirstLookup({ state: 'EXISTS', customerId: 21, ticketCode: null }))
+
+    // Kiểm tra kết quả
+    expect(screen.getByText('Chưa chọn khách hàng')).toBeInTheDocument()
+    expect(fetchCustomer).not.toHaveBeenCalled()
+  })
+
+  it('Bấm nút Gửi phiếu hai lần sát nhau: chỉ gửi một lần', async () => {
+    // Chuẩn bị
+    vi.mocked(createTicket).mockResolvedValue({ id: 7, code: 'PYC-2026-0007' })
+    await goToLastStep()
+
+    // Chạy
+    await clickTwiceQuickly(nextButton())
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('PYC-2026-0007')).toBeInTheDocument()
+    expect(createTicket).toHaveBeenCalledTimes(1)
+  })
+
+  it('Gửi xong bấm "Tạo phiếu khác": tạo và gửi được phiếu thứ hai', async () => {
+    // Chuẩn bị: gửi xong phiếu đầu
+    vi.mocked(createTicket)
+      .mockResolvedValueOnce({ id: 7, code: 'PYC-2026-0007' })
+      .mockResolvedValue({ id: 8, code: 'PYC-2026-0008' })
+    await goToLastStep()
+    fireEvent.click(nextButton())
+
+    // Chạy: làm lại từ bước 1
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo phiếu khác' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Phong tỏa' }))
+    fireEvent.click(nextButton())
+    const accountInput = await screen.findByPlaceholderText('Nhập 10 số tài khoản')
+    fireEvent.change(accountInput, { target: { value: '1020000050' } })
+    fireEvent.blur(accountInput)
+    await goFromAccountToLastStep()
+    fireEvent.click(nextButton())
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('PYC-2026-0008')).toBeInTheDocument()
+    expect(createTicket).toHaveBeenCalledTimes(2)
+  })
+
+  it('Backend báo lỗi ở ô của bước trước: câu lỗi hiện ở bước 4, bấm Gửi lại được', async () => {
+    // Chuẩn bị: lần đầu backend trả lỗi ô Lý do (ô này ở bước 3, không có trên màn), lần sau nhận
+    const headers = new AxiosHeaders()
+    vi.mocked(createTicket)
+      .mockRejectedValueOnce(new AxiosError('Request failed', 'ERR_BAD_REQUEST', { headers }, null, {
+        status: 400,
+        statusText: 'Bad Request',
+        headers: {},
+        config: { headers },
+        data: { status: 400, message: 'Dữ liệu chưa hợp lệ',
+          fieldErrors: [{ field: 'reason', message: 'Lý do tối đa 500 ký tự' }] },
+      }))
+      .mockResolvedValue({ id: 7, code: 'PYC-2026-0007' })
+    await goToLastStep()
+
+    // Chạy, kiểm tra: lần gửi đầu
+    fireEvent.click(nextButton())
+    expect(await screen.findByText('Lý do tối đa 500 ký tự')).toBeInTheDocument()
+
+    // Chạy, kiểm tra: gửi lại
+    await waitFor(() => expect(nextButton()).toBeEnabled())
+    fireEvent.click(nextButton())
+    expect(await screen.findByText('PYC-2026-0007')).toBeInTheDocument()
+  })
+
+  it('Ngày sinh: hôm nay không chọn được, hôm qua chọn được (backend chỉ nhận ngày trong quá khứ)', async () => {
+    // Chuẩn bị
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const birthDateInput = await screen.findByRole('textbox', { name: 'Ngày sinh' })
+
+    // Chạy: mở lịch của ô Ngày sinh (đang ở tháng này)
+    fireEvent.mouseDown(birthDateInput)
+    fireEvent.click(birthDateInput)
+
+    // Kiểm tra kết quả: mọi ngày từ hôm nay trở đi bị khóa, mọi ngày trước hôm nay thì không
+    await waitFor(() => expect(document.querySelector('.ant-picker-cell-today')).toBeInTheDocument())
+    const cells = Array.from(document.querySelectorAll('.ant-picker-cell'))
+    const todayIndex = cells.findIndex((cell) => cell.classList.contains('ant-picker-cell-today'))
+    const isDisabled = (cell: Element) => cell.classList.contains('ant-picker-cell-disabled')
+    expect(cells.slice(todayIndex).every(isDisabled)).toBe(true)
+    expect(cells.slice(0, todayIndex).some(isDisabled)).toBe(false)
+  })
+
+  it('Bước 3: ô Giấy tờ đính kèm có dấu sao bắt buộc như ô Lý do', async () => {
+    // Chuẩn bị
+    vi.mocked(checkEligibility).mockResolvedValue(eligibility(true))
+    renderAt('/phieu/tao-moi?loai=PHONG_TOA&taiKhoan=1020000050')
+    await screen.findByText(/Hợp lệ: trạng thái cho phép/)
+
+    // Chạy
+    fireEvent.click(nextButton())
+
+    // Kiểm tra kết quả
+    expect((await screen.findByText('Giấy tờ đính kèm')).closest('label')).toHaveClass('ant-form-item-required')
   })
 })

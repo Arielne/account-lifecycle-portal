@@ -256,12 +256,20 @@ describe('TicketDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Về danh sách phiếu' })).toBeInTheDocument()
   })
 
-  it('Backend lỗi (500) thì báo không tải được, không báo nhầm là phiếu không tồn tại', async () => {
-    // Chuẩn bị, chạy
-    renderFailing(apiError(500, 'Lỗi hệ thống. Vui lòng thử lại sau.'))
+  it('Backend lỗi (500) thì báo không tải được, không báo nhầm là phiếu không tồn tại; bấm Thử lại thì tải lại',
+    async () => {
+      // Chuẩn bị, chạy
+      renderFailing(apiError(500, 'Lỗi hệ thống. Vui lòng thử lại sau.'))
 
-    // Kiểm tra kết quả
-    expect(await screen.findByText('Không tải được phiếu. Vui lòng thử lại sau.')).toBeInTheDocument()
-    expect(screen.queryByText('Không tìm thấy phiếu')).not.toBeInTheDocument()
-  })
+      // Kiểm tra kết quả
+      expect(await screen.findByText('Không tải được phiếu. Vui lòng thử lại sau.')).toBeInTheDocument()
+      expect(screen.queryByText('Không tìm thấy phiếu')).not.toBeInTheDocument()
+
+      // Chạy tiếp: backend chạy lại, người dùng bấm Thử lại
+      vi.mocked(fetchTicket).mockResolvedValue(PENDING_TICKET)
+      fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+
+      // Kiểm tra kết quả
+      expect(await screen.findByText('PYC-2026-0007 · Kích hoạt lại')).toBeInTheDocument()
+    })
 })

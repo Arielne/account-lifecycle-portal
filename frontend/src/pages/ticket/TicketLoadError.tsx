@@ -8,9 +8,11 @@ import { readApiError } from '../../api/apiError.ts'
 interface TicketLoadErrorProps {
   /** Lỗi của useQuery; null khi id trên URL không hợp lệ nên chưa gọi API. */
   error: unknown
+  /** Gọi lại API; thường là refetch của useQuery. */
+  onRetry: () => void
 }
 
-function TicketLoadError({ error }: TicketLoadErrorProps) {
+function TicketLoadError({ error, onRetry }: TicketLoadErrorProps) {
   const status = readApiError(error)?.status
   if (error === null || status === 404) {
     return (
@@ -25,7 +27,13 @@ function TicketLoadError({ error }: TicketLoadErrorProps) {
       />
     )
   }
-  return <Result status="error" title="Không tải được phiếu. Vui lòng thử lại sau." />
+  return (
+    <Result
+      status="error"
+      title="Không tải được phiếu. Vui lòng thử lại sau."
+      extra={<Button type="primary" onClick={onRetry}>Thử lại</Button>}
+    />
+  )
 }
 
 export default TicketLoadError

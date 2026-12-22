@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 import type { AppRole } from '../pages/auth/currentUser.ts'
-import { buildMenuItems, visiblePages } from './menuItems.tsx'
+import { buildMenuItems, selectedMenuKeys, visiblePages } from './menuItems.tsx'
 
 function labelsFor(roles: AppRole[]): string[] {
   return visiblePages(roles).map((page) => page.label)
@@ -77,5 +77,25 @@ describe('Menu theo role', () => {
     expect(labels).toEqual([
       'Tổng quan', 'Khách hàng', 'Tài khoản', 'Tạo phiếu', 'Chờ duyệt', 'Tất cả phiếu', 'Import Excel', 'Xuất báo cáo',
     ])
+  })
+})
+
+describe('Mục menu được tô sáng', () => {
+  it.each([
+    ['/', '/'],
+    ['/khach-hang', '/khach-hang'],
+    ['/khach-hang/63', '/khach-hang'],
+    ['/tai-khoan/7', '/tai-khoan'],
+    ['/phieu/15', '/phieu'],
+    ['/phieu/15/sua', '/phieu'],
+    ['/phieu/tao-moi', '/phieu/tao-moi'],
+    ['/phieu/cho-duyet', '/phieu/cho-duyet'],
+  ])('Đang ở %s thì tô mục %s', (pathname, route) => {
+    expect(selectedMenuKeys(pathname)).toEqual([route])
+  })
+
+  it('Đường dẫn không có trong menu thì không tô mục nào', () => {
+    expect(selectedMenuKeys('/khong-co')).toEqual([])
+    expect(selectedMenuKeys('/phieu-khac')).toEqual([])
   })
 })

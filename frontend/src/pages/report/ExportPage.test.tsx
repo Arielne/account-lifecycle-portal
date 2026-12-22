@@ -30,7 +30,7 @@ vi.mock('../catalog/accountTypeApi.ts', async (importOriginal) => {
   return { ...original, fetchAccountTypes: vi.fn().mockResolvedValue([]) }
 })
 
-vi.mock('../../components/fileSave.ts', () => ({ saveFile: vi.fn(), temporaryUrl: vi.fn() }))
+vi.mock('../../components/fileSave.ts', () => ({ saveFile: vi.fn() }))
 
 const CURRENT_USER: CurrentUser = {
   keycloakId: '5b30439a-4e15-42ac-bf7d-c4e8dba67784',
