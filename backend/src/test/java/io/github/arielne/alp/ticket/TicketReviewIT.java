@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.arielne.alp.MinioTestcontainersConfiguration;
+import io.github.arielne.alp.OverlappingRequests;
 import io.github.arielne.alp.PostgresTestcontainersConfiguration;
 import io.github.arielne.alp.RedisTestcontainersConfiguration;
 import java.nio.charset.StandardCharsets;
@@ -302,6 +303,54 @@ class TicketReviewIT {
     }
 
     @Test
+    @DisplayName("QT-11: duyệt đúng lúc người tạo hủy, duyệt tới trước: duyệt được, hủy nhận 409; tài khoản Hoạt động,"
+            + " có 1 dòng outbox")
+    void approvalArrivingFirstBeatsCancellation() throws Exception {
+        // Chuẩn bị: phiếu Mở tài khoản, vì duyệt và hủy đều đổi trạng thái của tài khoản Chờ mở
+        long ticketId = createTicket(newCustomerJson(newCccd()));
+
+        // Chạy
+        List<MvcResult> results = OverlappingRequests.run(jdbcTemplate, lockTicketSql(ticketId), approval(ticketId),
+                cancellation(ticketId));
+
+        // Kiểm tra kết quả
+        assertEquals(200, results.get(0).getResponse().getStatus());
+        assertConflict("Phiếu này vừa được người khác xử lý", results.get(1));
+        Map<String, Object> ticket = findTicketWithAccount(ticketId);
+        assertEquals("APPROVED", ticket.get("status"));
+        assertEquals("ACTIVE", ticket.get("account_status"));
+        assertEquals(List.of("SUBMITTED", "APPROVED"), historyActions(ticketId));
+        assertEquals(List.of("mailSent"), runtimeService.getActiveActivityIds(
+                (String) ticket.get("process_instance_id")));
+        assertEquals(1, count("SELECT count(*) FROM app.outbox_event WHERE aggregate_id = ?",
+                String.valueOf(ticketId)));
+    }
+
+    @Test
+    @DisplayName("QT-11: duyệt đúng lúc người tạo hủy, hủy tới trước: hủy được, duyệt nhận 409; tài khoản Đã đóng,"
+            + " không còn quy trình, không gửi mail")
+    void cancellationArrivingFirstBeatsApproval() throws Exception {
+        // Chuẩn bị
+        long ticketId = createTicket(newCustomerJson(newCccd()));
+
+        // Chạy
+        List<MvcResult> results = OverlappingRequests.run(jdbcTemplate, lockTicketSql(ticketId),
+                cancellation(ticketId), approval(ticketId));
+
+        // Kiểm tra kết quả
+        assertEquals(204, results.get(0).getResponse().getStatus());
+        assertConflict("Phiếu này ở trạng thái Đã hủy, không còn chờ duyệt", results.get(1));
+        Map<String, Object> ticket = findTicketWithAccount(ticketId);
+        assertEquals("CANCELLED", ticket.get("status"));
+        assertEquals("CLOSED", ticket.get("account_status"));
+        assertEquals(List.of("SUBMITTED", "CANCELLED"), historyActions(ticketId));
+        assertEquals(0, runtimeService.createProcessInstanceQuery()
+                .processInstanceId((String) ticket.get("process_instance_id")).count());
+        assertEquals(0, count("SELECT count(*) FROM app.outbox_event WHERE aggregate_id = ?",
+                String.valueOf(ticketId)));
+    }
+
+    @Test
     @DisplayName("Từ chối: phiếu Bị từ chối kèm lý do, outbox TICKET_REJECTED, quy trình chờ người tạo sửa,"
             + " tài khoản giữ nguyên")
     void rejectReturnsTicketToCreator() throws Exception {
@@ -409,6 +458,37 @@ class TicketReviewIT {
         } finally {
             executor.shutdown();
         }
+    }
+
+    /** Duyệt và hủy đều khóa dòng phiếu trước tiên; test giữ khóa này để 2 request phải đứng đợi. */
+    private String lockTicketSql(long ticketId) {
+        return "SELECT id FROM app.ticket WHERE id = " + ticketId + " FOR UPDATE";
+    }
+
+    private Callable<MvcResult> approval(long ticketId) {
+        return () -> mockMvc.perform(post("/api/tickets/" + ticketId + "/approve").with(checker()).with(csrf()))
+                .andReturn();
+    }
+
+    private Callable<MvcResult> cancellation(long ticketId) {
+        return () -> mockMvc.perform(post("/api/tickets/" + ticketId + "/cancel").with(maker()).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\": \"Khách đổi ý\"}")).andReturn();
+    }
+
+    private void assertConflict(String message, MvcResult result) throws Exception {
+        assertEquals(409, result.getResponse().getStatus());
+        assertEquals(message, JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8),
+                "$.message"));
+    }
+
+    private Map<String, Object> findTicketWithAccount(long ticketId) {
+        return jdbcTemplate.queryForMap("SELECT t.status, t.process_instance_id, a.status AS account_status"
+                + " FROM app.ticket t JOIN app.account a ON a.id = t.account_id WHERE t.id = ?", ticketId);
+    }
+
+    private List<String> historyActions(long ticketId) {
+        return jdbcTemplate.queryForList("SELECT action FROM app.ticket_history WHERE ticket_id = ? ORDER BY id",
+                String.class, ticketId);
     }
 
     private String jsonOf(MockHttpServletRequestBuilder request, RequestPostProcessor user) throws Exception {

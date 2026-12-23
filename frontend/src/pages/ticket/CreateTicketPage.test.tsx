@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
 import { AxiosError, AxiosHeaders } from 'axios'
+import dayjs from 'dayjs'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clickTwiceQuickly } from '../../testing/clickTwiceQuickly.ts'
@@ -120,6 +121,15 @@ async function goFromAccountToLastStep() {
   await screen.findByText('don-de-nghi.pdf')
   fireEvent.click(nextButton())
   fireEvent.click(await screen.findByRole('checkbox', { name: /Tôi đã đối chiếu/ }))
+}
+
+/** Gõ ngày dd/mm/yyyy vào ô ngày, bấm Enter rồi rời ô. */
+function typeDate(input: HTMLElement, text: string) {
+  fireEvent.mouseDown(input)
+  fireEvent.focus(input)
+  fireEvent.change(input, { target: { value: text } })
+  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+  fireEvent.blur(input)
 }
 
 /** Phiếu Mở tài khoản: chọn Khách hàng đã có, gõ đủ 12 số CCCD vào ô tìm rồi rời ô. */
@@ -386,6 +396,55 @@ describe('CreateTicketPage', () => {
     const isDisabled = (cell: Element) => cell.classList.contains('ant-picker-cell-disabled')
     expect(cells.slice(todayIndex).every(isDisabled)).toBe(true)
     expect(cells.slice(0, todayIndex).some(isDisabled)).toBe(false)
+  })
+
+  it('Gõ tay ngày sinh ở tương lai: ô không nhận, bấm Tiếp tục thì báo thiếu ngày sinh', async () => {
+    // Chuẩn bị
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const birthDateInput = await screen.findByRole('textbox', { name: 'Ngày sinh' })
+
+    // Chạy
+    typeDate(birthDateInput, '01/01/2099')
+    fireEvent.click(nextButton())
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Vui lòng nhập ngày sinh')).toBeInTheDocument()
+    expect(birthDateInput).toHaveValue('')
+  })
+
+  it('Khách mai mới đủ 15 tuổi thì báo lỗi dưới ô Ngày sinh; hôm nay vừa đủ thì hết lỗi (QT-14)', async () => {
+    // Chuẩn bị
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const birthDateInput = await screen.findByRole('textbox', { name: 'Ngày sinh' })
+    const message = 'Khách hàng phải từ đủ 15 tuổi'
+    const fifteenToday = dayjs().subtract(15, 'year')
+
+    // Chạy, kiểm tra kết quả
+    typeDate(birthDateInput, fifteenToday.add(1, 'day').format('DD/MM/YYYY'))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+
+    typeDate(birthDateInput, fifteenToday.format('DD/MM/YYYY'))
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument())
+    expect(birthDateInput).toHaveValue(fifteenToday.format('DD/MM/YYYY'))
+  })
+
+  it('Ngày cấp trước ngày sinh thì báo lỗi dưới ô; trùng thì hết lỗi; đổi ngày sinh thì kiểm lại', async () => {
+    // Chuẩn bị
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const birthDateInput = await screen.findByRole('textbox', { name: 'Ngày sinh' })
+    const issueDateInput = screen.getByRole('textbox', { name: 'Ngày cấp' })
+    const message = 'Ngày cấp không được trước ngày sinh'
+
+    // Chạy, kiểm tra kết quả
+    typeDate(birthDateInput, '15/03/1990')
+    typeDate(issueDateInput, '14/03/1990')
+    expect(await screen.findByText(message)).toBeInTheDocument()
+
+    typeDate(issueDateInput, '15/03/1990')
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument())
+
+    typeDate(birthDateInput, '16/03/1990')
+    expect(await screen.findByText(message)).toBeInTheDocument()
   })
 
   it('Bước 3: ô Giấy tờ đính kèm có dấu sao bắt buộc như ô Lý do', async () => {

@@ -3,12 +3,17 @@ package io.github.arielne.alp.employee;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import io.github.arielne.alp.OverlappingRequests;
 import io.github.arielne.alp.PostgresTestcontainersConfiguration;
 import io.github.arielne.alp.RedisTestcontainersConfiguration;
 import io.github.arielne.alp.common.BusinessException;
@@ -16,10 +21,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,8 +42,12 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -52,6 +63,9 @@ class EmployeeRaceIT {
 
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
     private static final long KEYCLOAK_WRITE_MILLIS = 500;
+
+    @Autowired
+    private MockMvc mockMvc;
 
     @Autowired
     private EmployeeManagementService employeeManagementService;
@@ -187,6 +201,38 @@ class EmployeeRaceIT {
         assertTrue(revoked);
     }
 
+    @Test
+    @DisplayName("Hai Admin thêm nhân viên trùng email cùng lúc, KeyCloak chỉ nhận một: có 1 nhân viên, người kia nhận"
+            + " 409, KeyCloak chỉ có user của nhân viên đó")
+    void sameEmailIsRejectedByKeycloak() throws Exception {
+        // Chuẩn bị: như KeyCloak thật, mỗi email chỉ tạo được 1 user
+        fakeKeycloakUserCreation(true);
+        String email = newEmail();
+
+        // Chạy
+        List<MvcResult> results = createEmployeesTogether(email);
+
+        // Kiểm tra kết quả
+        OverlappingRequests.assertOneCreatedOneConflict(results, "Email " + email + " đã có tài khoản trên KeyCloak");
+        assertOnlyOneEmployee(email);
+    }
+
+    @Test
+    @DisplayName("Hai Admin thêm nhân viên trùng email cùng lúc, cả hai đều tạo được user trên KeyCloak: database chỉ"
+            + " nhận một, người kia nhận 409 và user thừa trên KeyCloak bị xóa")
+    void sameEmailIsRejectedByDatabase() throws Exception {
+        // Chuẩn bị
+        fakeKeycloakUserCreation(false);
+        String email = newEmail();
+
+        // Chạy
+        List<MvcResult> results = createEmployeesTogether(email);
+
+        // Kiểm tra kết quả
+        OverlappingRequests.assertOneCreatedOneConflict(results, "Email đã có hồ sơ nhân viên");
+        assertOnlyOneEmployee(email);
+    }
+
     /** Chạy 2 việc cùng lúc ở 2 luồng; trả OK khi xong, hoặc mã lỗi của BusinessException. */
     private List<HttpStatus> runTogether(Runnable first, Runnable second) throws Exception {
         CountDownLatch start = new CountDownLatch(1);
@@ -209,6 +255,59 @@ class EmployeeRaceIT {
             results.add(future.get(10, TimeUnit.SECONDS));
         }
         return results;
+    }
+
+    /**
+     * KeyCloak giả cho việc thêm nhân viên, user được giữ trong rolesByKeycloakId. Hai request đợi nhau ở bước tạo
+     * user, nên cả hai đều đã qua bước kiểm tra trùng email của Service.
+     */
+    private void fakeKeycloakUserCreation(boolean rejectsSameEmail) {
+        CyclicBarrier bothPassedEmailCheck = new CyclicBarrier(2);
+        Set<String> emails = ConcurrentHashMap.newKeySet();
+        when(keycloakUserClient.createUser(anyString(), any())).thenAnswer(call -> {
+            bothPassedEmailCheck.await(10, TimeUnit.SECONDS);
+            String email = call.getArgument(0);
+            if (!emails.add(email) && rejectsSameEmail) {
+                throw new BusinessException(HttpStatus.CONFLICT, "Email " + email + " đã có tài khoản trên KeyCloak");
+            }
+            String keycloakId = UUID.randomUUID().toString();
+            rolesByKeycloakId.put(keycloakId, new ArrayList<>());
+            return keycloakId;
+        });
+        doAnswer(call -> rolesByKeycloakId.remove(call.<String>getArgument(0)))
+                .when(keycloakUserClient).deleteUser(anyString());
+    }
+
+    /** Hai Admin khác nhau cùng gửi form Thêm nhân viên với một email. */
+    private List<MvcResult> createEmployeesTogether(String email) throws Exception {
+        List<Future<MvcResult>> futures = new ArrayList<>();
+        for (String fullName : List.of("Nguyễn Văn Một", "Trần Thị Hai")) {
+            String adminKeycloakId = UUID.randomUUID().toString();
+            String json = """
+                    {"fullName": "%s", "email": "%s", "roles": ["ADMIN"]}
+                    """.formatted(fullName, email);
+            futures.add(threads.submit(() -> mockMvc.perform(post("/api/employees").with(csrf())
+                    .with(oidcLogin().idToken(token -> token.subject(adminKeycloakId))
+                            .authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                    .contentType(MediaType.APPLICATION_JSON).content(json)).andReturn()));
+        }
+        List<MvcResult> results = new ArrayList<>();
+        for (Future<MvcResult> future : futures) {
+            results.add(future.get(20, TimeUnit.SECONDS));
+        }
+        return results;
+    }
+
+    /** Đúng 1 hồ sơ nhân viên có email này, và KeyCloak chỉ còn đúng user của hồ sơ đó. */
+    private void assertOnlyOneEmployee(String email) {
+        List<String> keycloakIds = jdbcTemplate.queryForList("SELECT CAST(keycloak_id AS text) FROM app.employee"
+                + " WHERE email = ?", String.class, email);
+        assertEquals(1, keycloakIds.size());
+        assertEquals(keycloakIds, List.copyOf(rolesByKeycloakId.keySet()));
+    }
+
+    private String newEmail() {
+        return "race" + SEQUENCE.incrementAndGet() + "@nhdemo.local";
     }
 
     private BusinessException conflictOf(Runnable action) throws Exception {
@@ -237,7 +336,7 @@ class EmployeeRaceIT {
         String keycloakId = UUID.randomUUID().toString();
         Long id = jdbcTemplate.queryForObject("INSERT INTO app.employee (keycloak_id, email, full_name, branch_id,"
                 + " status) VALUES (CAST(? AS uuid), ?, 'Nhân Viên Test', ?, 'ACTIVE') RETURNING id", Long.class,
-                keycloakId, "race" + SEQUENCE.incrementAndGet() + "@nhdemo.local", branchId);
+                keycloakId, newEmail(), branchId);
         rolesByKeycloakId.put(keycloakId, new ArrayList<>(List.of(role)));
         return new Person(id, keycloakId);
     }

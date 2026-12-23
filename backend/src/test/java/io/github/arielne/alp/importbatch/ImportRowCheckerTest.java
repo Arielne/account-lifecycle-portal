@@ -10,7 +10,9 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.text.Normalizer;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -27,13 +29,18 @@ import org.junit.jupiter.api.Test;
  */
 class ImportRowCheckerTest {
 
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private ValidatorFactory validatorFactory;
     private ImportBatchMapper importBatchMapper;
     private ImportRowChecker checker;
 
     @BeforeEach
     void setUp() {
-        validatorFactory = Validation.buildDefaultValidatorFactory();
+        // "Hôm nay" tính theo giờ Việt Nam như app thật, để test không lệch ngày khi máy chạy giờ UTC.
+        validatorFactory = Validation.byDefaultProvider().configure()
+                .clockProvider(() -> Clock.system(VIETNAM))
+                .buildValidatorFactory();
         Validator validator = validatorFactory.getValidator();
         importBatchMapper = mock(ImportBatchMapper.class);
         when(importBatchMapper.findAccountTypeCodes()).thenReturn(List.of("TTCN", "TKL"));
@@ -120,6 +127,51 @@ class ImportRowCheckerTest {
     }
 
     @Test
+    @DisplayName("Test 4: ngày sinh là hôm nay hoặc ngày mai, ngày cấp trước ngày sinh 1 ngày thì lỗi, ô sai lưu rỗng;"
+            + " ngày cấp trùng ngày sinh thì hợp lệ")
+    void birthDateAndIssueDateAreChecked() {
+        // Chuẩn bị
+        LocalDate today = LocalDate.now(VIETNAM);
+        LocalDate birthDate = LocalDate.of(1990, 3, 15);
+        List<ImportSourceRow> sources = List.of(
+                withDates(2, today, today),
+                withDates(3, today.plusDays(1), today),
+                withDates(4, birthDate, birthDate.minusDays(1)),
+                withDates(5, birthDate, birthDate));
+
+        // Chạy
+        List<ImportRowRecord> rows = checker.check(9L, sources);
+
+        // Kiểm tra kết quả
+        assertEquals(Arrays.asList("Ngày sinh phải ở quá khứ",
+                "Ngày sinh phải ở quá khứ; Ngày cấp không được trước ngày sinh",
+                "Ngày cấp không được trước ngày sinh", null), reasonsOf(rows));
+        assertNull(rows.get(0).getDateOfBirth());
+        assertNull(rows.get(2).getIdIssueDate());
+        assertEquals("VALID", rows.get(3).getResult());
+    }
+
+    @Test
+    @DisplayName("Test 4: khách mai mới đủ 15 tuổi thì lỗi, ô ngày sinh lưu rỗng; hôm nay vừa đủ 15 tuổi, 17 tuổi thì"
+            + " hợp lệ (QT-14)")
+    void customerMustBeAtLeast15() {
+        // Chuẩn bị
+        LocalDate fifteenToday = LocalDate.now(VIETNAM).minusYears(15);
+        List<ImportSourceRow> sources = List.of(
+                withDates(2, fifteenToday.plusDays(1), fifteenToday.plusDays(1)),
+                withDates(3, fifteenToday, fifteenToday),
+                withDates(4, fifteenToday.minusYears(2), fifteenToday));
+
+        // Chạy
+        List<ImportRowRecord> rows = checker.check(9L, sources);
+
+        // Kiểm tra kết quả
+        assertEquals(Arrays.asList("Khách hàng phải từ đủ 15 tuổi", null, null), reasonsOf(rows));
+        assertNull(rows.get(0).getDateOfBirth());
+        assertEquals(fifteenToday, rows.get(1).getDateOfBirth());
+    }
+
+    @Test
     @DisplayName("Test 4: email có dấu ở phần tên hoặc tên miền, có ký tự ẩn thì là dòng lỗi")
     void emailWithAccentIsError() {
         // Chuẩn bị: \u200b là ký tự không nhìn thấy, hay dính theo khi chép từ trang web
@@ -198,6 +250,14 @@ class ImportRowCheckerTest {
         ImportSourceRow source = source(rowNumber, ImportTestFiles.validRow("Nguyễn Văn An",
                 String.format("0790900%05d", rowNumber)));
         source.cells().set(column, new ImportCell(value, false, null));
+        return source;
+    }
+
+    /** Dòng hợp lệ, riêng 2 ô ngày là ô kiểu ngày của Excel. */
+    private ImportSourceRow withDates(int rowNumber, LocalDate dateOfBirth, LocalDate idIssueDate) {
+        ImportSourceRow source = withCell(rowNumber, ImportColumns.GENDER, "Nữ");
+        source.cells().set(ImportColumns.DATE_OF_BIRTH, new ImportCell(dateOfBirth.toString(), true, dateOfBirth));
+        source.cells().set(ImportColumns.ID_ISSUE_DATE, new ImportCell(idIssueDate.toString(), true, idIssueDate));
         return source;
     }
 

@@ -25,10 +25,15 @@ import io.github.arielne.alp.auth.SecurityConfig;
 import io.github.arielne.alp.employee.EmployeeService;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -62,6 +67,7 @@ class TicketControllerTest {
     private static final String RESUBMIT_REQUEST = """
             {"reason": "Đã bổ sung chữ ký", "removedAttachmentIds": [3], "confirmed": true}
             """;
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @Autowired
     private MockMvc mockMvc;
@@ -324,6 +330,46 @@ class TicketControllerTest {
                     .andExpect(jsonPath("$.fieldErrors.length()").value(1))
                     .andExpect(jsonPath("$.fieldErrors[0].field").value("newCustomer.email"))
                     .andExpect(jsonPath("$.fieldErrors[0].message").value("Email không được có dấu hoặc ký tự lạ"));
+        }
+        verify(ticketService, never()).create(any(), any());
+        verify(ticketRevisionService, never()).resubmit(any(), any(), any());
+    }
+
+    /** Mỗi dòng: ngày sinh, ngày cấp, ô bị báo lỗi, câu báo. fifteenTomorrow: khách mai mới đủ 15 tuổi (QT-14). */
+    private static Stream<Arguments> invalidCustomerDates() {
+        String fifteenTomorrow = LocalDate.now(VIETNAM).minusYears(15).plusDays(1).toString();
+        return Stream.of(
+                Arguments.of("2099-01-01", "2021-04-10", "newCustomer.dateOfBirth", "Ngày sinh phải ở quá khứ"),
+                Arguments.of(fifteenTomorrow, fifteenTomorrow, "newCustomer.oldEnough",
+                        "Khách hàng phải từ đủ 15 tuổi"),
+                Arguments.of("1990-03-15", "1990-03-14", "newCustomer.issueDateAfterBirth",
+                        "Ngày cấp không được trước ngày sinh"));
+    }
+
+    @ParameterizedTest(name = "ngày sinh {0}, ngày cấp {1}")
+    @MethodSource("invalidCustomerDates")
+    @DisplayName("Khách mới có ngày sinh ở tương lai, chưa đủ 15 tuổi (QT-14), hoặc ngày cấp CCCD trước ngày sinh, thì"
+            + " 400 ở cả tạo phiếu và sửa, gửi lại")
+    void invalidCustomerDatesReturn400(String dateOfBirth, String idIssueDate, String field, String message)
+            throws Exception {
+        // Chuẩn bị
+        String newCustomer = """
+                {"fullName": "Đỗ Thị Bình", "dateOfBirth": "%s", "gender": "Nữ", "cccd": "099190000002",
+                 "idIssueDate": "%s", "idIssuePlace": "Cục CS QLHC", "phone": "0900000002",
+                 "email": "binh@nhdemo.local", "address": "12 Đường Giả"}""".formatted(dateOfBirth, idIssueDate);
+        String create = """
+                {"type": "MO_TAI_KHOAN", "accountTypeId": 1, "reason": "Khách mở tài khoản", "confirmed": true,
+                 "newCustomer": %s}""".formatted(newCustomer);
+        String resubmit = """
+                {"accountTypeId": 1, "reason": "Khách mở tài khoản", "confirmed": true, "newCustomer": %s}"""
+                .formatted(newCustomer);
+
+        // Chạy và kiểm tra kết quả
+        for (MockMultipartHttpServletRequestBuilder request : List.of(createRequest(create),
+                resubmitRequest(resubmit))) {
+            mockMvc.perform(request.with(csrf()).with(as("MAKER")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors[?(@.field == '%s')].message", field).value(message));
         }
         verify(ticketService, never()).create(any(), any());
         verify(ticketRevisionService, never()).resubmit(any(), any(), any());

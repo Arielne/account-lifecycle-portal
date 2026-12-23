@@ -10,6 +10,7 @@ import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.time.ZoneId;
 
 /**
  * Hồ sơ khách mới trong phiếu Mở tài khoản (CN-11, spec phiếu mục 7.1). Quy tắc giống Form ở màn Tạo phiếu.
@@ -54,6 +55,22 @@ public record NewCustomerRequest(
         @NotBlank(message = "Vui lòng nhập địa chỉ thường trú")
         @Size(max = 255, message = "Địa chỉ tối đa 255 ký tự")
         String address) {
+
+    private static final int MINIMUM_AGE = 15;
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    /**
+     * Khách từ đủ 15 tuổi tính tới hôm nay (QT-14); nhỏ hơn thì phải mở qua người đại diện, app không làm việc này.
+     * Ngày sinh để trống hoặc không ở quá khứ thì để @NotNull, @Past báo, không báo hai câu cho một ô.
+     */
+    @AssertTrue(message = "Khách hàng phải từ đủ " + MINIMUM_AGE + " tuổi")
+    public boolean isOldEnough() {
+        LocalDate today = LocalDate.now(VIETNAM);
+        if (dateOfBirth == null || !dateOfBirth.isBefore(today)) {
+            return true;
+        }
+        return !dateOfBirth.isAfter(today.minusYears(MINIMUM_AGE));
+    }
 
     /** Ngày cấp CCCD không trước ngày sinh. Thiếu một trong hai thì để @NotNull báo. */
     @AssertTrue(message = "Ngày cấp không được trước ngày sinh")
