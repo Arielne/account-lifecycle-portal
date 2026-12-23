@@ -3,7 +3,7 @@
 // số CCCD (spec khách hàng tài khoản, C7). CCCD, điện thoại đã che từ backend (QT-06); backend phân trang 10 dòng.
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Alert, Card, Flex, Form, Input, Select, Space, Table, Typography } from 'antd'
+import { Alert, Card, Flex, Form, Input, Select, Space, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { readApiError } from '../../api/apiError.ts'
@@ -11,6 +11,7 @@ import AccountStatusTag from '../../components/AccountStatusTag.tsx'
 import type { AccountStatus } from '../../components/accountStatus.ts'
 import { maskCccd } from '../../components/cccd.ts'
 import CodeText from '../../components/CodeText.tsx'
+import ListTable from '../../components/ListTable.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import { formatLocalDate } from '../catalog/format.ts'
 import {
@@ -67,11 +68,9 @@ function CustomerListPage() {
             title={readApiError(customersQuery.error)?.message ?? 'Lỗi hệ thống. Vui lòng thử lại sau.'}
           />
         )}
-        <Table
+        <ListTable
           rowKey="id"
           size="middle"
-          // Khung hẹp hơn 800px thì bảng cuộn ngang bên trong Card, không tràn ra ngoài trang.
-          scroll={{ x: 800 }}
           loading={customersQuery.isPending}
           columns={COLUMNS}
           dataSource={customersQuery.data?.items ?? []}
@@ -172,6 +171,7 @@ const COLUMNS: TableColumnsType<CustomerListItem> = [
   {
     title: 'Thao tác',
     key: 'actions',
+    fixed: 'end',
     render: (_value, customer) => <Link to={`/khach-hang/${customer.id}`}>Xem</Link>,
   },
 ]

@@ -1,9 +1,10 @@
 // Bảng phiếu dùng chung (CN-14, spec phiếu mục 10.4, 10.6): màn Tất cả phiếu, Lịch sử phiếu ở chi tiết tài khoản, tab
 // Phiếu yêu cầu ở chi tiết khách hàng. Mỗi nơi một bộ cột theo bản thiết kế (variant). Phân trang ở backend.
 import { Link } from 'react-router'
-import { Flex, Table, Typography } from 'antd'
+import { Flex, Typography } from 'antd'
 import type { TableColumnsType, TablePaginationConfig } from 'antd'
 import CodeText from '../../components/CodeText.tsx'
+import ListTable from '../../components/ListTable.tsx'
 import TicketStatusTag from '../../components/TicketStatusTag.tsx'
 import { ticketTypeLabel } from '../../components/ticketType.ts'
 import { formatDate, formatDateTime } from '../catalog/format.ts'
@@ -22,9 +23,11 @@ interface TicketTableProps {
 
 function TicketTable({ variant, items, loading, pagination }: TicketTableProps) {
   return (
-    <Table
+    <ListTable
       rowKey="id"
       size="middle"
+      // Lịch sử phiếu của tài khoản chỉ có 5 cột nên cần ít chỗ hơn: cửa sổ 1024px chưa phải cuộn.
+      minWidth={variant === 'account' ? 670 : undefined}
       loading={loading}
       columns={columnsFor(variant)}
       dataSource={items}

@@ -179,6 +179,7 @@ Không làm ở phần đăng nhập (A1). Phần quản trị làm cùng thao t
 
 - Sider rộng 232, Menu nền tối; trên cùng là "Ngân hàng Demo" và "Admin Portal". Trang chi tiết (`/khach-hang/:id`...) tô sáng mục danh sách của nó. Khung hẹp dưới 768px thì Sider thu lại, có nút ở góc trái header để mở; mở ra thì nằm đè lên nội dung, chọn một mục xong thì thu lại.
 - Header: họ tên, tên chi nhánh, một Tag cho mỗi role, nút Đăng xuất. Người chưa gán chi nhánh (Admin) thì không hiện phần chi nhánh. Khung hẹp không đủ 1 hàng thì các mục xuống dòng, header cao theo nội dung (ít nhất 64px), không đè tiêu đề trang.
+- Bảng danh sách (Khách hàng, Tài khoản, phiếu, Loại tài khoản, Chi nhánh, Nhân viên, Audit log) rộng ít nhất 930px. Cửa sổ hẹp hơn 1280px, kể cả khi phóng to trình duyệt, thì bảng cuộn ngang bên trong Card chứ không ép chữ xuống dòng từng từ; cột Thao tác đứng yên ở mép phải nên luôn thấy nút (dưới 768px thì cuộn cùng các cột khác, vì cột đó chiếm gần hết bảng). Lịch sử phiếu ở chi tiết tài khoản chỉ có 5 cột nên mức tối thiểu là 670px.
 - Content padding 24, nền `colorBgLayout`. Màu lấy từ `theme/theme.ts` đã có, không viết CSS đè class của AntD.
 - Đăng xuất: gọi `POST /logout`, rồi chuyển trình duyệt tới `logoutUrl` nhận được.
 

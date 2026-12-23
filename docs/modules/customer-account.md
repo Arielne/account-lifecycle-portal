@@ -84,7 +84,7 @@ Tab Tài khoản của chi tiết khách hàng gọi `GET /api/accounts?customer
 
 - Tiêu đề là họ tên; dòng phụ "Khách hàng từ dd/MM/yyyy · <chi nhánh> quản lý".
 - Nút "Mở thêm tài khoản" chỉ Giao dịch viên thấy; bấm thì sang `/phieu/tao-moi?loai=MO_TAI_KHOAN&khachHang=<id>`.
-- Descriptions 3 cột: Họ tên, Ngày sinh, Giới tính, Số CCCD, Ngày cấp, Nơi cấp, Điện thoại, Email, Chi nhánh quản lý.
+- Descriptions 3 cột (cửa sổ dưới 1200px thì 2 cột, điện thoại thì 1 cột): Họ tên, Ngày sinh, Giới tính, Số CCCD, Ngày cấp, Nơi cấp, Điện thoại, Email, Chi nhánh quản lý.
 - Tab Tài khoản: Số tài khoản, Loại tài khoản, Trạng thái, Chi nhánh mở, Ngày mở, Phiếu đang xử lý (mã, loại và trạng thái của phiếu đang mở, không có thì "—"), Xem.
 - Tab Phiếu yêu cầu: khung bảng, hiện "Chưa có phiếu" (C3).
 - id không có: trang báo không tìm thấy, có nút về danh sách.

@@ -3,7 +3,7 @@
 // Các tham số này không có thông tin cá nhân (spec khách hàng tài khoản, C7). Backend lọc và phân trang 10 dòng.
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Button, Card, Flex, Form, Input, Select, Table, Tooltip, Typography, theme } from 'antd'
+import { Button, Card, Flex, Form, Input, Select, Tooltip, Typography, theme } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { ExclamationCircleFilled } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
@@ -15,6 +15,7 @@ import {
   type AccountStatus,
 } from '../../components/accountStatus.ts'
 import CodeText from '../../components/CodeText.tsx'
+import ListTable from '../../components/ListTable.tsx'
 import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import { ACCOUNT_TYPES_QUERY_KEY, fetchAccountTypes, type AccountType } from '../catalog/accountTypeApi.ts'
@@ -72,7 +73,7 @@ function AccountListPage() {
           branches={branchesQuery.data ?? []}
           onChange={changeFilters}
         />
-        <Table
+        <ListTable
           rowKey="id"
           size="middle"
           loading={accountsQuery.isPending}
@@ -254,6 +255,7 @@ const COLUMNS: TableColumnsType<AccountItem> = [
   {
     title: 'Thao tác',
     key: 'actions',
+    fixed: 'end',
     render: (_value, account) => <Link to={`/tai-khoan/${account.id}`}>Xem</Link>,
   },
 ]

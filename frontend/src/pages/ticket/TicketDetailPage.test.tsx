@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { CurrentUserContext, type AppRole, type CurrentUser } from '../auth/currentUser.ts'
 import { approveTicket, cancelTicket, fetchTicket, type TicketDetail } from './ticketApi.ts'
 import TicketDetailPage from './TicketDetailPage.tsx'
@@ -126,6 +126,31 @@ describe('TicketDetailPage', () => {
     expect(screen.getByText('Chờ kiểm soát viên duyệt')).toBeInTheDocument()
     expect(screen.getByText('Nguyễn Thị Lan gửi phiếu')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /xóa/i })).not.toBeInTheDocument()
+  })
+
+  it('Cửa sổ hẹp: chữ của các bước nằm dưới biểu tượng, để bước cuối không bị ép còn mỗi dòng một từ', async () => {
+    // Chuẩn bị, chạy: matchMedia giả của setupTests.ts báo không khớp mọi bề rộng, tức là cửa sổ hẹp
+    renderTicket(PENDING_TICKET)
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('PYC-2026-0007 · Kích hoạt lại')).toBeInTheDocument()
+    expect(document.querySelector('.ant-steps')).toHaveClass('ant-steps-title-vertical')
+  })
+
+  it('Cửa sổ rộng: chữ của các bước nằm cạnh biểu tượng như bản thiết kế', async () => {
+    // Chuẩn bị: mọi câu hỏi bề rộng đều khớp; xong test thì trả lại bản giả cũ cho các test sau
+    const narrowMatchMedia = window.matchMedia
+    onTestFinished(() => {
+      vi.stubGlobal('matchMedia', narrowMatchMedia)
+    })
+    vi.stubGlobal('matchMedia', (query: string) => ({ ...narrowMatchMedia(query), matches: true }))
+
+    // Chạy
+    renderTicket(PENDING_TICKET)
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('PYC-2026-0007 · Kích hoạt lại')).toBeInTheDocument()
+    expect(document.querySelector('.ant-steps')).toHaveClass('ant-steps-title-horizontal')
   })
 
   it('Phiếu bị từ chối hiện lý do từ chối', async () => {

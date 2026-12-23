@@ -265,6 +265,19 @@ describe('PendingReviewPage', () => {
     expect(fetchTicket).not.toHaveBeenCalled()
   })
 
+  it('Hàng lọc được xuống dòng: cột trái hẹp thì ô loại phiếu xuống dưới, không ép ô mã phiếu', async () => {
+    // Chuẩn bị
+    vi.mocked(fetchPendingReview).mockResolvedValue([pending(1, 1, false)])
+
+    // Chạy
+    renderAt('/phieu/cho-duyet')
+
+    // Kiểm tra kết quả: jsdom không tính bề rộng thật nên chỉ kiểm hàng chứa hai ô có cho xuống dòng
+    const filterRow = (await screen.findByPlaceholderText('Mã phiếu')).closest('.ant-flex')
+    expect(filterRow).toContainElement(screen.getByRole('combobox'))
+    expect(filterRow).toHaveClass('ant-flex-wrap-wrap')
+  })
+
   it('Không còn phiếu nào thì hiện Empty', async () => {
     // Chuẩn bị
     vi.mocked(fetchPendingReview).mockResolvedValue([])
