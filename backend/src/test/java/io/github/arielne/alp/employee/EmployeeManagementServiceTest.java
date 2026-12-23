@@ -19,6 +19,7 @@ import io.github.arielne.alp.common.AuditNote;
 import io.github.arielne.alp.common.BusinessException;
 import io.github.arielne.alp.common.OutboxEvents;
 import io.github.arielne.alp.common.OutboxWriter;
+import jakarta.ws.rs.ProcessingException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +69,9 @@ class EmployeeManagementServiceTest {
         outboxWriter = mock(OutboxWriter.class);
         auditNote = new AuditNote();
         service = new EmployeeManagementService(employeeMapper, keycloakUserClient, outboxWriter, auditNote);
+        // Mặc định: người thao tác vẫn là Admin, và lần khóa, mở khóa nào cũng đổi được trạng thái.
+        when(keycloakUserClient.findAppRoles(ADMIN_KEYCLOAK_ID)).thenReturn(List.of("ADMIN"));
+        when(employeeMapper.updateStatus(any(), any())).thenReturn(1);
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -496,6 +500,99 @@ class EmployeeManagementServiceTest {
         service.unlock(7L);
         rollBack();
         verify(keycloakUserClient, times(2)).setEnabled(NEW_KEYCLOAK_ID, false);
+    }
+
+    @Test
+    @DisplayName("Admin vừa bị Admin khác khóa trong lúc chờ: không khóa được ai nữa (409), hệ thống còn 1 Admin")
+    void lockedAdminCannotLockOthers() {
+        // Chuẩn bị: hai Admin khóa nhau cùng lúc, người kia xong trước nên hồ sơ của người đang thao tác đã LOCKED
+        Employee lockedAdmin = employee(4L, ADMIN_KEYCLOAK_ID, null);
+        lockedAdmin.setStatus("LOCKED");
+        when(employeeMapper.findById(7L)).thenReturn(employee(7L, NEW_KEYCLOAK_ID, null));
+        when(employeeMapper.findByKeycloakId(ADMIN_KEYCLOAK_ID)).thenReturn(lockedAdmin);
+
+        // Chạy
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.lock(7L, ADMIN_KEYCLOAK_ID));
+
+        // Kiểm tra kết quả: khóa dòng rồi mới đọc hồ sơ
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        assertEquals("Bạn vừa bị khóa hoặc bỏ role Admin, nên thao tác này không được thực hiện",
+                exception.getMessage());
+        InOrder inOrder = inOrder(employeeMapper);
+        inOrder.verify(employeeMapper).lockWithAdmin(7L, ADMIN_KEYCLOAK_ID);
+        inOrder.verify(employeeMapper).findById(7L);
+        inOrder.verify(employeeMapper).findByKeycloakId(ADMIN_KEYCLOAK_ID);
+        verify(employeeMapper, never()).updateStatus(any(), any());
+        verify(keycloakUserClient, never()).setEnabled(anyString(), any(Boolean.class));
+    }
+
+    @Test
+    @DisplayName("Admin vừa bị Admin khác bỏ role trong lúc chờ: không bỏ role của người kia được nữa (409)")
+    void formerAdminCannotAssignRoles() {
+        // Chuẩn bị: hai Admin bỏ role Admin của nhau cùng lúc, người kia xong trước
+        when(employeeMapper.findById(7L)).thenReturn(employee(7L, NEW_KEYCLOAK_ID, 4L));
+        when(employeeMapper.findByKeycloakId(ADMIN_KEYCLOAK_ID)).thenReturn(employee(4L, ADMIN_KEYCLOAK_ID, 4L));
+        when(keycloakUserClient.findAppRoles(ADMIN_KEYCLOAK_ID)).thenReturn(List.of("MAKER"));
+
+        // Chạy
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.assignRoles(7L, List.of("MAKER"), ADMIN_KEYCLOAK_ID));
+
+        // Kiểm tra kết quả
+        assertEquals(HttpStatus.CONFLICT, exception.getStatus());
+        verify(keycloakUserClient, never()).addRoles(anyString(), any());
+        verify(keycloakUserClient, never()).removeRoles(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Khóa người đã bị khóa, mở khóa người không bị khóa: 409, không gọi KeyCloak, không thu hồi phiên")
+    void lockingTwiceThrowsConflict() {
+        // Chuẩn bị: trạng thái đã đúng từ trước nên câu UPDATE không đổi dòng nào
+        when(employeeMapper.findById(7L)).thenReturn(employee(7L, NEW_KEYCLOAK_ID, 4L));
+        when(employeeMapper.updateStatus(any(), any())).thenReturn(0);
+
+        // Chạy
+        BusinessException lockAgain = assertThrows(BusinessException.class, () -> service.lock(7L, ADMIN_KEYCLOAK_ID));
+        BusinessException unlockAgain = assertThrows(BusinessException.class, () -> service.unlock(7L));
+
+        // Kiểm tra kết quả: transaction hủy nên AuditAspect không ghi dòng nào
+        assertEquals("Bắc Đẩu Thu đã bị khóa từ trước", lockAgain.getMessage());
+        assertEquals("Bắc Đẩu Thu đang không bị khóa", unlockAgain.getMessage());
+        verify(keycloakUserClient, never()).setEnabled(anyString(), any(Boolean.class));
+        verify(employeeMapper, never()).updateSessionsInvalidBefore(any(), any());
+    }
+
+    @Test
+    @DisplayName("Gán role đầu tiên cho người đang bị khóa: gán được, nhưng không gửi mail tài khoản đã kích hoạt")
+    void firstRoleOfLockedEmployeeSendsNoMail() {
+        // Chuẩn bị
+        Employee locked = employee(7L, NEW_KEYCLOAK_ID, 4L);
+        locked.setStatus("LOCKED");
+        when(employeeMapper.findById(7L)).thenReturn(locked);
+        when(keycloakUserClient.findAppRoles(NEW_KEYCLOAK_ID)).thenReturn(List.of());
+
+        // Chạy
+        service.assignRoles(7L, List.of("MAKER"), ADMIN_KEYCLOAK_ID);
+
+        // Kiểm tra kết quả
+        verify(keycloakUserClient).addRoles(NEW_KEYCLOAK_ID, List.of("MAKER"));
+        verify(outboxWriter, never()).write(anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("KeyCloak không trả lời kịp khi tắt tài khoản: không rõ đã tắt hay chưa nên bật lại, hồ sơ giữ như cũ")
+    void timeoutOnKeycloakIsUndone() {
+        // Chuẩn bị
+        when(employeeMapper.findById(7L)).thenReturn(employee(7L, NEW_KEYCLOAK_ID, 4L));
+        doThrow(new ProcessingException("Read timed out")).when(keycloakUserClient).setEnabled(NEW_KEYCLOAK_ID, false);
+
+        // Chạy
+        assertThrows(ProcessingException.class, () -> service.lock(7L, ADMIN_KEYCLOAK_ID));
+        rollBack();
+
+        // Kiểm tra kết quả
+        verify(keycloakUserClient).setEnabled(NEW_KEYCLOAK_ID, true);
     }
 
     @Test

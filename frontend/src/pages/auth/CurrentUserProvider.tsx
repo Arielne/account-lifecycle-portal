@@ -12,10 +12,13 @@ interface CurrentUserProviderProps {
 
 function CurrentUserProvider({ children }: CurrentUserProviderProps) {
   // retry: false để 401 chuyển sang trang đăng nhập ngay, không thử lại 3 lần.
+  // staleTime Infinity: chỉ gọi một lần. Mặc định TanStack Query gọi lại mỗi khi người dùng quay lại tab; lần gọi lại
+  // mà lỗi (mạng chập chờn, hết phiên) thì cả app bị thay bằng trang lỗi hoặc trang đăng nhập, mất chữ đang gõ.
   const { data, error, isPending } = useQuery({
     queryKey: ['current-user'],
     queryFn: fetchCurrentUser,
     retry: false,
+    staleTime: Infinity,
   })
   const isNotLoggedIn = isUnauthorizedError(error)
 

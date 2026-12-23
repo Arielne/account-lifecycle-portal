@@ -1,8 +1,9 @@
 // Modal thêm, sửa chi nhánh (CN-21, màn 3.3): Form 2 cột, kiểm tra mã trùng ngay khi rời ô Mã.
 // Form kiểm tra trước cùng quy tắc với backend; backend vẫn kiểm lại, lỗi trả về thì hiện dưới đúng ô (QT-07).
 import { App, Col, Form, Input, Modal, Row } from 'antd'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { showApiError } from '../../api/apiError.ts'
+import { useSendOnce } from '../../api/useSendOnce.ts'
 import {
   BRANCHES_QUERY_KEY,
   createBranch,
@@ -25,7 +26,7 @@ function BranchFormModal({ branch, onClose }: BranchFormModalProps) {
   const { message } = App.useApp()
   const queryClient = useQueryClient()
 
-  const saveMutation = useMutation({
+  const saveMutation = useSendOnce({
     mutationFn: (values: BranchFormValues) => (branch ? updateBranch(branch.id, values) : createBranch(values)),
     onSuccess: () => {
       message.success(branch ? 'Đã lưu chi nhánh' : 'Đã thêm chi nhánh')

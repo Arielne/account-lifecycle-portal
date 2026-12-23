@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { Alert, App, Badge, Button, Checkbox, Drawer, Flex, Form, Input, Select, Typography } from 'antd'
 import type { FormRule } from 'antd'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { showApiError } from '../../api/apiError.ts'
+import { useSendOnce } from '../../api/useSendOnce.ts'
 import { ROLE_LABELS, type AppRole } from '../auth/currentUser.ts'
 import type { Branch } from '../catalog/branchApi.ts'
 import { formatDate } from '../catalog/format.ts'
@@ -64,7 +65,7 @@ function EmployeeDrawer({ mode, employee, branches, onClose }: EmployeeDrawerPro
     await assignEmployeeRoles(target.id, values.roles)
   }
 
-  const saveMutation = useMutation({
+  const saveMutation = useSendOnce({
     mutationFn: (values: EmployeeFormValues) => {
       if (mode === 'assign' && employee !== null) {
         return saveBranchThenRoles(employee, values)
@@ -155,6 +156,11 @@ function ProfileFields({ isCreate }: { isCreate: boolean }) {
           { required: true, whitespace: true, message: 'Vui lòng nhập họ tên' },
           { max: 100, message: 'Họ tên tối đa 100 ký tự' },
           { pattern: /^\s*\S+(\s+\S+)+\s*$/, message: 'Họ tên phải có ít nhất 2 từ' },
+          // KeyCloak không nhận các ký tự này trong họ tên.
+          {
+            pattern: /^[^<>&"$%!#?§;*~/\\|^=[\]{}()]*$/,
+            message: 'Họ tên không được có dấu ngoặc, dấu / hoặc ký tự đặc biệt',
+          },
         ]}
       >
         <Input placeholder="VD: Nguyễn Văn An" />
@@ -166,6 +172,8 @@ function ProfileFields({ isCreate }: { isCreate: boolean }) {
         rules={[
           { required: true, message: 'Vui lòng nhập email' },
           { type: 'email', message: 'Email chưa đúng dạng' },
+          // Email cũng là tên đăng nhập trên KeyCloak: chỉ nhận chữ không dấu, số và . _ + -
+          { pattern: /^[A-Za-z0-9._+@-]*$/, message: 'Email không được có dấu hoặc ký tự lạ' },
           { max: 150, message: 'Email tối đa 150 ký tự' },
         ]}
       >

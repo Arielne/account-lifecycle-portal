@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -157,6 +158,32 @@ class TicketEventListenerTest {
     }
 
     @Test
+    @DisplayName("Mail cho người tạo lỗi, Spring Kafka gọi lại nhiều lần: khách chỉ nhận mail một lần; phiếu sau vẫn"
+            + " gửi cho khách bình thường")
+    void retryForCreatorDoesNotMailCustomerAgain() {
+        // Chuẩn bị: mail cho người tạo lỗi 2 lần đầu
+        TicketMailData ticket = ticket("APPROVED");
+        TicketMailData nextTicket = ticket("APPROVED");
+        nextTicket.setId(6L);
+        when(notificationMapper.findTicketMail(5L)).thenReturn(ticket);
+        when(notificationMapper.findTicketMail(6L)).thenReturn(nextTicket);
+        when(ticketResultMailer.sendApprovedToCreator(ticket, true)).thenThrow(new MailSendException("Mailpit tắt"))
+                .thenThrow(new MailSendException("Mailpit tắt")).thenReturn(true);
+
+        // Chạy
+        assertThrows(MailSendException.class, () -> listener.onTicketEvent(APPROVED_MESSAGE));
+        assertThrows(MailSendException.class, () -> listener.onTicketEvent(APPROVED_MESSAGE));
+        listener.onTicketEvent(APPROVED_MESSAGE);
+        listener.onTicketEvent(APPROVED_MESSAGE.replace("5,", "6,"));
+
+        // Kiểm tra kết quả
+        verify(ticketResultMailer, times(1)).sendApprovedToCustomer(ticket);
+        verify(ticketService).markMailSent(5L, 0);
+        verify(ticketResultMailer, times(1)).sendApprovedToCustomer(nextTicket);
+        verify(ticketService).markMailSent(6L, 0);
+    }
+
+    @Test
     @DisplayName("Phiếu bị từ chối: chỉ gửi mail cho người tạo, phiếu giữ Bị từ chối")
     void rejectedEventSendsMailToCreator() {
         // Chuẩn bị
@@ -241,6 +268,32 @@ class TicketEventListenerTest {
         verify(importBatchService, never()).markRowMailSent(32L);
         verify(ticketResultMailer, never()).sendBatchApprovedToCreator(any(), any(), any());
         verify(ticketService, never()).markMailSent(anyLong(), anyInt());
+    }
+
+    @Test
+    @DisplayName("Phiếu lô có địa chỉ bị tạm từ chối: các khách sau vẫn nhận mail ngay, lần thử lại chỉ gửi cho khách"
+            + " còn thiếu rồi mới tổng kết")
+    void temporaryRefusalDoesNotDelayOtherCustomers() {
+        // Chuẩn bị: khách đầu bị tạm từ chối ở lần gửi đầu
+        TicketMailData ticket = batchTicket("APPROVED");
+        BatchMailRow first = batchRow(31L, "1030000001");
+        BatchMailRow second = batchRow(32L, "1030000002");
+        when(notificationMapper.findTicketMail(5L)).thenReturn(ticket);
+        when(notificationMapper.findBatchMailRows(9L)).thenReturn(List.of(first, second)).thenReturn(List.of(first));
+        when(ticketResultMailer.sendBatchAccountOpened(first, "PYC-2026-0005"))
+                .thenThrow(new RecipientRefusedForNowException(450)).thenReturn(true);
+
+        // Chạy, kiểm tra kết quả: lần đầu
+        assertThrows(MailSendException.class, () -> listener.onTicketEvent(BATCH_APPROVED_MESSAGE));
+        verify(importBatchService).markRowMailSent(32L);
+        verify(importBatchService, never()).markRowMailSent(31L);
+        verify(ticketResultMailer, never()).sendBatchApprovedToCreator(any(), any(), any());
+
+        // Lần thử lại
+        listener.onTicketEvent(BATCH_APPROVED_MESSAGE);
+        verify(ticketResultMailer, times(1)).sendBatchAccountOpened(second, "PYC-2026-0005");
+        verify(importBatchService).markRowMailSent(31L);
+        verify(ticketService).markMailSent(5L, 0);
     }
 
     @Test

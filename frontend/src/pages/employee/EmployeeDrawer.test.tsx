@@ -1,16 +1,24 @@
 // Drawer Gán role (CN-22): chặn Admin đi cùng Giao dịch viên, Kiểm soát viên; lưu chi nhánh xong mà gán role lỗi
-// thì bấm Lưu lần nữa chỉ gán role, và bảng được tải lại. vi.mock thay các hàm gọi API bằng hàm giả.
+// thì bấm Lưu lần nữa chỉ gán role, và bảng được tải lại. Drawer Thêm nhân viên: báo dưới ô khi họ tên, email có ký tự
+// KeyCloak không nhận; bấm đúp nút tạo chỉ gửi một lần. vi.mock thay các hàm gọi API bằng hàm giả.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
 import { describe, expect, it, vi } from 'vitest'
+import { clickTwiceQuickly } from '../../testing/clickTwiceQuickly.ts'
 import type { Branch } from '../catalog/branchApi.ts'
 import EmployeeDrawer from './EmployeeDrawer.tsx'
-import { assignEmployeeRoles, EMPLOYEES_QUERY_KEY, updateEmployee, type Employee } from './employeeApi.ts'
+import {
+  assignEmployeeRoles,
+  createEmployee,
+  EMPLOYEES_QUERY_KEY,
+  updateEmployee,
+  type Employee,
+} from './employeeApi.ts'
 
 vi.mock('./employeeApi.ts', async (importOriginal) => {
   const original = await importOriginal<typeof import('./employeeApi.ts')>()
-  return { ...original, updateEmployee: vi.fn(), assignEmployeeRoles: vi.fn() }
+  return { ...original, createEmployee: vi.fn(), updateEmployee: vi.fn(), assignEmployeeRoles: vi.fn() }
 })
 
 const THU: Employee = {
@@ -93,5 +101,67 @@ describe('EmployeeDrawer, chế độ Gán role', () => {
       branchId: 5,
     })
     expect(assignEmployeeRoles).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('EmployeeDrawer, chế độ Thêm nhân viên', () => {
+  function renderCreateDrawer(onClose: () => void) {
+    vi.mocked(createEmployee).mockReset().mockResolvedValue()
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AntApp>
+          <EmployeeDrawer mode="create" employee={null} branches={BRANCHES} onClose={onClose} />
+        </AntApp>
+      </QueryClientProvider>,
+    )
+  }
+
+  it('Bấm đúp nút Tạo và gửi mail: chỉ gọi API một lần', async () => {
+    // Chuẩn bị: backend chưa trả lời ngay, để lần bấm sau tới khi lần đầu còn đang gửi
+    const onClose = vi.fn()
+    renderCreateDrawer(onClose)
+    let finishCreating = () => {}
+    vi.mocked(createEmployee).mockReturnValue(new Promise((resolve) => {
+      finishCreating = resolve
+    }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Họ tên' }), { target: { value: 'Nguyễn Văn An' } })
+    const emailInput = screen.getByRole('textbox', { name: 'Email công việc' })
+    fireEvent.change(emailInput, { target: { value: 'an.nv@nhdemo.local' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Admin/ }))
+
+    // Chạy
+    await clickTwiceQuickly(screen.getByRole('button', { name: 'Tạo và gửi mail' }))
+    await waitFor(() => expect(createEmployee).toHaveBeenCalled())
+    finishCreating()
+
+    // Kiểm tra kết quả
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(createEmployee).toHaveBeenCalledTimes(1)
+  })
+
+  it('Họ tên, email có ký tự KeyCloak không nhận: báo dưới từng ô, không gọi API; sửa lại thì tạo được', async () => {
+    // Chuẩn bị
+    const onClose = vi.fn()
+    renderCreateDrawer(onClose)
+    const nameInput = screen.getByRole('textbox', { name: 'Họ tên' })
+    const emailInput = screen.getByRole('textbox', { name: 'Email công việc' })
+
+    // Chạy: họ tên có dấu ngoặc, email có dấu
+    fireEvent.change(nameInput, { target: { value: 'Nguyễn Văn An (HN)' } })
+    fireEvent.change(emailInput, { target: { value: 'tên.moi@nhdemo.local' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Admin/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo và gửi mail' }))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Họ tên không được có dấu ngoặc, dấu / hoặc ký tự đặc biệt')).toBeInTheDocument()
+    expect(await screen.findByText('Email không được có dấu hoặc ký tự lạ')).toBeInTheDocument()
+    expect(createEmployee).not.toHaveBeenCalled()
+
+    // Chạy, kiểm tra: họ tên có dấu tiếng Việt, dấu gạch nối, dấu nháy, dấu chấm vẫn được
+    fireEvent.change(nameInput, { target: { value: "Nguyễn Thị-Minh D'An Jr." } })
+    fireEvent.change(emailInput, { target: { value: 'ten.moi@nhdemo.local' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo và gửi mail' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(createEmployee).toHaveBeenCalledTimes(1)
   })
 })

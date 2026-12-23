@@ -1,5 +1,6 @@
 // Test 12 (spec khách hàng tài khoản mục 7): màn Khách hàng. Đổi chế độ tìm thì xóa ô; CCCD chưa đủ 12 số báo lỗi,
-// không gọi API; bảng hiện Tag trạng thái và CCCD đã che. vi.mock thay hàm gọi API bằng hàm giả.
+// không gọi API; bảng hiện Tag trạng thái và CCCD đã che; ô tìm theo CCCD che số khi rời ô (QT-05). vi.mock thay hàm
+// gọi API bằng hàm giả.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
@@ -96,5 +97,42 @@ describe('CustomerListPage', () => {
     // Kiểm tra kết quả
     expect(await screen.findByText('Số CCCD phải đủ 12 chữ số')).toBeInTheDocument()
     expect(searchCustomers).not.toHaveBeenCalledWith('CCCD', expect.anything(), expect.anything())
+  })
+
+  it('QT-05: ô tìm theo CCCD hiện đủ số khi đang gõ, che khi rời ô; bấm Tìm vẫn tìm đúng số đã gõ', async () => {
+    // Chuẩn bị
+    renderPage()
+    await screen.findByText('Đỗ Thị Bình')
+    await chooseCccdMode()
+    const searchBox = screen.getByPlaceholderText('Nhập đủ 12 số CCCD')
+
+    // Chạy: gõ đủ 12 số rồi rời ô
+    fireEvent.focus(searchBox)
+    fireEvent.change(searchBox, { target: { value: '099190000002' } })
+    expect(searchBox).toHaveValue('099190000002')
+    fireEvent.blur(searchBox)
+
+    // Kiểm tra kết quả: ô đang che
+    expect(searchBox).toHaveValue('0991****0002')
+
+    // Chạy, kiểm tra: bấm nút Tìm khi ô đang che
+    fireEvent.click(screen.getByRole('button', { name: /search/i }))
+    await waitFor(() => expect(searchCustomers).toHaveBeenLastCalledWith('CCCD', '099190000002', 1))
+  })
+
+  it('Bấm dấu xóa trong ô tìm: ô trống, bảng về mọi khách', async () => {
+    // Chuẩn bị: đang tìm "binh"
+    renderPage()
+    const searchBox = await screen.findByPlaceholderText('Nhập họ tên')
+    fireEvent.change(searchBox, { target: { value: 'binh' } })
+    fireEvent.keyDown(searchBox, { key: 'Enter', code: 'Enter', keyCode: 13 })
+    await waitFor(() => expect(searchCustomers).toHaveBeenLastCalledWith('NAME', 'binh', 1))
+
+    // Chạy
+    fireEvent.click(document.querySelector('.ant-input-clear-icon') as HTMLElement)
+
+    // Kiểm tra kết quả
+    expect(searchBox).toHaveValue('')
+    await waitFor(() => expect(searchCustomers).toHaveBeenLastCalledWith('NAME', '', 1))
   })
 })

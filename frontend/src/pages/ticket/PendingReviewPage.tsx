@@ -130,6 +130,8 @@ function PendingReviewPage() {
           <Col md={15}>
             <DetailColumn
               ticket={detailQuery.data}
+              loadFailed={detailQuery.isLoadingError}
+              onRetry={() => void detailQuery.refetch()}
               batchRowCount={activeItem?.batchRowCount ?? null}
               busy={listQuery.isFetching || detailQuery.isFetching}
               onReviewed={(decision) => void afterReview(decision)}
@@ -208,8 +210,10 @@ function PendingList({ items, loading, activeId, onOpen }: PendingListProps) {
 }
 
 interface DetailColumnProps {
-  /** undefined khi đang tải chi tiết phiếu. */
+  /** undefined khi đang tải hoặc không tải được chi tiết phiếu. */
   ticket: TicketDetail | undefined
+  loadFailed: boolean
+  onRetry: () => void
   /** Số khách của phiếu lô, lấy từ dòng đang chọn ở danh sách; null với phiếu lẻ. */
   batchRowCount: number | null
   busy: boolean
@@ -218,8 +222,11 @@ interface DetailColumnProps {
 }
 
 /** Cột phải: chi tiết phiếu đang chọn và nút Từ chối, Duyệt; phiếu lô chỉ có nút mở trang đầy đủ (CN-14). */
-function DetailColumn({ ticket, batchRowCount, busy, onReviewed, onConflict }: DetailColumnProps) {
+function DetailColumn({ ticket, loadFailed, onRetry, batchRowCount, busy, onReviewed, onConflict }: DetailColumnProps) {
   const navigate = useNavigate()
+  if (loadFailed) {
+    return <LoadErrorAlert onRetry={onRetry} />
+  }
   if (!ticket) {
     return (
       <Flex justify="center" style={{ padding: 48 }}>

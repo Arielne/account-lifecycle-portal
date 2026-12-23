@@ -59,7 +59,7 @@ class TicketServiceTest {
         auditNote = new AuditNote();
         service = new TicketService(ticketMapper, attachmentService, ticketWorkflow, accountService,
                 currentEmployeeService, auditNote);
-        when(currentEmployeeService.get()).thenReturn(LAN);
+        when(currentEmployeeService.getForNewTicket()).thenReturn(LAN);
         when(ticketMapper.nextCodeNumber()).thenReturn(7L);
         when(ticketWorkflow.start(any(), any())).thenReturn("process-7");
         when(attachmentService.storeAll(any())).thenReturn(
@@ -220,7 +220,8 @@ class TicketServiceTest {
     @DisplayName("Người tạo chưa có chi nhánh thì 409, không tạo gì")
     void creatorWithoutBranchIsRejected() {
         // Chuẩn bị
-        when(currentEmployeeService.get()).thenReturn(new CurrentEmployee(12L, "k-12", "Nhân Viên Mới", null, null));
+        when(currentEmployeeService.getForNewTicket())
+                .thenReturn(new CurrentEmployee(12L, "k-12", "Nhân Viên Mới", null, null));
 
         // Chạy
         BusinessException exception = assertThrows(BusinessException.class,

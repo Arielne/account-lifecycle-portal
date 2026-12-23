@@ -16,7 +16,10 @@ import { checkCustomer, type CustomerCheckResult } from './ticketApi.ts'
 function ExistingCustomerFields({ accountTypeOptions }: { accountTypeOptions: { value: number; label: string }[] }) {
   const form = Form.useFormInstance()
 
-  /** Đủ 12 số thì hỏi backend; tìm ra hồ sơ dùng được thì gán customerId cho Form. */
+  /**
+   * Đủ 12 số thì hỏi backend; tìm ra hồ sơ dùng được thì gán customerId cho Form. Trong lúc chờ mà người dùng đã gõ số
+   * khác thì bỏ kết quả này, không gán khách của số cũ.
+   */
   const lookupRule: FormRule = {
     validator: async (_rule, value?: string) => {
       if (!value) {
@@ -30,6 +33,9 @@ function ExistingCustomerFields({ accountTypeOptions }: { accountTypeOptions: { 
         result = await checkCustomer(value)
       } catch (error) {
         throw new Error(readApiError(error)?.message ?? 'Không tìm được khách hàng. Vui lòng thử lại.')
+      }
+      if (form.getFieldValue('existingCccd') !== value) {
+        return
       }
       if (result.state === 'NEW' || result.customerId === null) {
         form.setFieldValue('customerId', undefined)
@@ -46,7 +52,8 @@ function ExistingCustomerFields({ accountTypeOptions }: { accountTypeOptions: { 
   return (
     <>
       <Form.Item name="existingCccd" label="Tìm khách hàng" validateTrigger="onBlur" rules={[lookupRule]}>
-        <CccdInput />
+        {/* Sửa số CCCD thì bỏ khách đang chọn ngay: để lại thẻ khách cũ thì phiếu tạo cho nhầm khách. */}
+        <CccdInput onChange={() => form.setFieldValue('customerId', undefined)} />
       </Form.Item>
       <Form.Item name="customerId" rules={[{ required: true, message: 'Tìm khách hàng bằng số CCCD trước' }]}>
         <CustomerCard />

@@ -1,6 +1,7 @@
 package io.github.arielne.alp.common;
 
 import java.text.Normalizer;
+import java.util.regex.Pattern;
 
 /**
  * Chuẩn hóa chữ người dùng gõ trước khi kiểm và lưu (spec phiếu, mục 7.2): bỏ khoảng trắng hai đầu, gộp nhiều
@@ -11,7 +12,19 @@ import java.text.Normalizer;
  */
 public final class TextNormalizer {
 
+    /** Ký tự điều khiển (xuống dòng, tab, ký tự rỗng...) và 3 loại khoảng trắng không ngắt. */
+    private static final Pattern SPACE_LIKE = Pattern.compile("[\\p{Cntrl}\\u00A0\\u2007\\u202F]");
+
     private TextNormalizer() {
+    }
+
+    /**
+     * Đổi khoảng trắng không ngắt (hay có trong chữ chép từ web, Word) và ký tự điều khiển thành khoảng trắng thường.
+     * Nhìn thì giống nhau nhưng trim() và \s của Java không nhận ra khoảng trắng không ngắt; ký tự rỗng thì Postgres
+     * không lưu được.
+     */
+    public static String plainSpaces(String text) {
+        return SPACE_LIKE.matcher(text).replaceAll(" ");
     }
 
     /** null giữ nguyên null; chuỗi chỉ có khoảng trắng thành chuỗi rỗng. */
@@ -19,7 +32,7 @@ public final class TextNormalizer {
         if (text == null) {
             return null;
         }
-        String nfcText = Normalizer.normalize(text, Normalizer.Form.NFC);
+        String nfcText = Normalizer.normalize(plainSpaces(text), Normalizer.Form.NFC);
         return nfcText.trim().replaceAll("\\s+", " ");
     }
 }

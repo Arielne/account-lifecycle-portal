@@ -22,6 +22,7 @@ import io.github.arielne.alp.auth.LoginSuccessHandler;
 import io.github.arielne.alp.auth.SecurityConfig;
 import io.github.arielne.alp.common.BusinessException;
 import io.github.arielne.alp.employee.EmployeeService;
+import java.sql.SQLException;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -152,6 +154,39 @@ class AccountTypeControllerTest {
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.message").value("Mã loại TKSV đã tồn tại"))
                 .andExpect(jsonPath("$.fieldErrors.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("Số tháng có phần lẻ (1.5) thì trả 400, không tự cắt còn 1 rồi lưu")
+    void createWithFractionalMonthsReturns400() throws Exception {
+        // Chạy
+        ResultActions result = mockMvc.perform(post("/api/account-types")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_BODY.replace("\"dormantAfterMonths\": 6", "\"dormantAfterMonths\": 1.5")).with(csrf())
+                .with(oidcLogin().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        // Kiểm tra kết quả
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Yêu cầu không hợp lệ."));
+        verify(accountTypeService, never()).create(any());
+    }
+
+    @Test
+    @DisplayName("Postgres không nhận giá trị gửi lên (SQLState nhóm 22): 400 dữ liệu chưa hợp lệ, không phải 409 bị"
+            + " người khác thay đổi")
+    void valueRefusedByDatabaseReturns400() throws Exception {
+        // Chuẩn bị: 22021 là chữ có ký tự rỗng
+        when(accountTypeService.create(any())).thenThrow(new DataIntegrityViolationException("lỗi database",
+                new SQLException("invalid byte sequence for encoding", "22021")));
+
+        // Chạy
+        ResultActions result = mockMvc.perform(post("/api/account-types")
+                .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY).with(csrf())
+                .with(oidcLogin().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+
+        // Kiểm tra kết quả
+        result.andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Dữ liệu chưa hợp lệ"));
     }
 
     @Test

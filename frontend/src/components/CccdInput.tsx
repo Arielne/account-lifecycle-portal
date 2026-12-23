@@ -3,6 +3,7 @@
 // lúc rời ô) vào như một ô Input thường, nên phải gọi lại onBlur của Form.
 import { useState } from 'react'
 import { Input } from 'antd'
+import { maskCccd } from './cccd.ts'
 
 interface CccdInputProps {
   id?: string
@@ -10,14 +11,6 @@ interface CccdInputProps {
   onChange?: (value: string) => void
   onBlur?: () => void
   placeholder?: string
-}
-
-/** Đủ 12 số thì giữ 4 số đầu, 4 số cuối; chưa đủ thì để nguyên (người dùng cần thấy mình đang gõ dở). */
-function maskCccd(cccd: string): string {
-  if (cccd.length !== 12) {
-    return cccd
-  }
-  return `${cccd.slice(0, 4)}****${cccd.slice(8)}`
 }
 
 function CccdInput({ id, value = '', onChange, onBlur, placeholder }: CccdInputProps) {

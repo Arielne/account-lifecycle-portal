@@ -59,6 +59,21 @@ export function visiblePages(roles: AppRole[]): PageEntry[] {
   return PAGES.filter((page) => canAccess(page, roles))
 }
 
+/**
+ * Route của mục menu cần tô sáng. Trang chi tiết (/khach-hang/63, /phieu/15/sua) không có mục riêng nên tô mục danh
+ * sách của nó. Nhiều route cùng khớp thì lấy route dài nhất: /phieu/tao-moi là "Tạo phiếu", không phải "Tất cả phiếu".
+ */
+export function selectedMenuKeys(pathname: string): string[] {
+  let selected: string | undefined
+  for (const { route } of PAGES) {
+    const matches = pathname === route || (route !== '/' && pathname.startsWith(`${route}/`))
+    if (matches && (selected === undefined || route.length > selected.length)) {
+      selected = route
+    }
+  }
+  return selected === undefined ? [] : [selected]
+}
+
 type MenuItem = Required<MenuProps>['items'][number]
 
 /** Mục menu có badge số phiếu chờ duyệt (D9). */
@@ -74,7 +89,7 @@ function menuLabel(page: PageEntry, count: number): ReactNode {
   return (
     <Flex justify="space-between" align="center">
       {page.label}
-      <Badge count={count} size="small" />
+      <Badge count={count} />
     </Flex>
   )
 }

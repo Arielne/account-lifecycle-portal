@@ -66,6 +66,9 @@ function ReasonStep({ type, existingCount = 0, keptCount = 0 }: ReasonStepProps)
       <Form.Item
         name="files"
         label="Giấy tờ đính kèm"
+        // Rule dạng hàm nên AntD không tự biết ô này bắt buộc; required để có dấu sao như các ô khác. Màn sửa còn giữ
+        // giấy tờ cũ thì không bắt buộc thêm file mới.
+        required={keptCount === 0}
         extra={`Cần có: ${REQUIRED_DOCUMENTS[type]}`}
         // Upload trả cả sự kiện; Form chỉ giữ danh sách file.
         valuePropName="fileList"

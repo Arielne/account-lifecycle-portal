@@ -21,9 +21,14 @@ interface NewCustomerFieldsProps {
   ownCustomerId?: number
 }
 
-/** Ngày sau hôm nay không chọn được (ngày sinh, ngày cấp). */
+/** Ngày cấp: ngày sau hôm nay không chọn được. */
 function isFutureDate(date: Dayjs): boolean {
   return date.isAfter(new Date(), 'day')
+}
+
+/** Ngày sinh phải trước hôm nay (backend kiểm cùng quy tắc), nên cả hôm nay cũng không chọn được. */
+function isTodayOrFutureDate(date: Dayjs): boolean {
+  return !date.isBefore(new Date(), 'day')
 }
 
 function NewCustomerFields({ branchName, accountTypeOptions, customerCheck, onCustomerCheckChange, ownCustomerId }:
@@ -82,7 +87,7 @@ function NewCustomerFields({ branchName, accountTypeOptions, customerCheck, onCu
         <Col xs={24} md={8}>
           <Form.Item name={['newCustomer', 'dateOfBirth']} label="Ngày sinh"
             rules={[{ required: true, message: 'Vui lòng nhập ngày sinh' }]}>
-            <DatePicker format="DD/MM/YYYY" disabledDate={isFutureDate} style={{ width: '100%' }} />
+            <DatePicker format="DD/MM/YYYY" disabledDate={isTodayOrFutureDate} style={{ width: '100%' }} />
           </Form.Item>
         </Col>
         <Col xs={24} md={8}>

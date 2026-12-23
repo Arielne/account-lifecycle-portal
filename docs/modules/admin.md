@@ -60,15 +60,18 @@ Mọi lỗi của `/api` trả JSON cùng một dạng, mở rộng `ApiErrorRes
 | Trường hợp | Mã | `message` |
 | --- | --- | --- |
 | Dữ liệu không qua Bean Validation | 400 | "Dữ liệu chưa hợp lệ"; `fieldErrors` ghi lỗi từng ô |
+| Giá trị database không đọc được (SQLState nhóm 22, ví dụ có ký tự rỗng) | 400 | "Dữ liệu chưa hợp lệ" |
 | Vi phạm quy tắc nghiệp vụ: mã trùng, đang dùng nên không xóa được, email trùng... | 409 | Câu tiếng Việt nói rõ lý do |
 | Không tìm thấy | 404 | Ví dụ "Không tìm thấy chi nhánh" |
 | Chưa đăng nhập, sai role | 401, 403 | Spring Security trả; thêm 403 dạng JSON cho `/api` (401 đã có từ phần đăng nhập) |
+| KeyCloak tắt hoặc không trả lời kịp (mục 6) | 503 | "KeyCloak không phản hồi. Vui lòng thử lại sau ít phút." |
 | Lỗi khác | 500 | "Lỗi hệ thống. Vui lòng thử lại sau."; ghi log kèm mã request, không trả chi tiết lỗi ra ngoài |
 
 - Một class `@RestControllerAdvice` trong `common` xử lý tập trung; Controller không tự bắt lỗi. Lỗi nghiệp vụ ném một class `BusinessException` dùng chung.
 - Giá trị trên URL không đổi được sang kiểu của ô (ví dụ `?statuses=FROZEN`, `?page=abc`): vẫn 400 "Dữ liệu chưa hợp lệ", câu của ô là "Giá trị không hợp lệ". Không trả câu báo mặc định của Spring, vì câu đó là tiếng Anh và có tên class Java bên trong (chốt 18/11/2026, sau khi rà lỗi).
+- Ngày ở bộ lọc (Tất cả phiếu, Audit log, báo cáo) phải trong khoảng năm 1900 đến 2100, ngoài khoảng thì 400: Java nhận cả năm 999999999 còn Postgres thì không. Ô chọn ngày khóa sẵn các ngày ngoài khoảng, gõ tay cũng không nhận. Ô số nguyên nhận số lẻ (`1.5`) thì 400, không tự bỏ phần lẻ.
 - Bean Validation đặt trên DTO (`@NotBlank`, `@Pattern`, `@Size`, `@Min`, `@Max`...), câu báo lỗi tiếng Việt ghi ngay trong annotation.
-- React: lỗi có `fieldErrors` thì đưa vào đúng ô của Form; lỗi khác hiện `message.error` với câu `message` của backend. Form của AntD kiểm tra trước cùng quy tắc, backend vẫn kiểm lại (QT-07).
+- React: lỗi có `fieldErrors` thì đưa vào đúng ô của Form, ô không có trên màn (form nhiều bước) thì hiện câu của ô đó bằng `message.error`; lỗi khác hiện `message.error` với câu `message` của backend. Form của AntD kiểm tra trước cùng quy tắc, backend vẫn kiểm lại (QT-07).
 - Mã request: một filter trong `common` gán mỗi request vào `/api` một mã UUID, ghi vào log và vào `audit_log.request_id`.
 
 ## 4. Audit log: ghi bằng AOP (CN-26)
@@ -161,13 +164,19 @@ Quy tắc:
 
 ### Thêm nhân viên
 
-1. Kiểm tra: họ tên có ít nhất 2 từ; email đúng dạng và chưa có trong `employee` (trùng thì 409 "Email đã có hồ sơ nhân viên"); muốn gán `MAKER` hoặc `CHECKER` thì phải chọn chi nhánh; `ADMIN` không đi cùng `MAKER` hoặc `CHECKER` (409).
+1. Kiểm tra: họ tên có ít nhất 2 từ, không có `< > & " $ % ! # ? § ; * ~ / \ | ^ = [ ] { } ( )`; email đúng dạng, chỉ có chữ không dấu, số và `. _ + - @` (KeyCloak 26.8.1 không nhận ký tự khác, nên kiểm trước để báo dưới đúng ô; ký tự hiếm gặp còn lọt thì 400 "KeyCloak không nhận họ tên hoặc email này. Vui lòng bỏ các ký tự đặc biệt rồi thử lại."); email chưa có trong `employee` (trùng thì 409 "Email đã có hồ sơ nhân viên"); muốn gán `MAKER` hoặc `CHECKER` thì phải chọn chi nhánh; `ADMIN` không đi cùng `MAKER` hoặc `CHECKER` (409).
 2. Admin API tạo user: username và email là email đã nhập; Họ là phần trước từ cuối, Tên là từ cuối của họ tên ("Nguyễn Thị Lan" → Họ "Nguyễn Thị", Tên "Lan"); `enabled = true`. KeyCloak báo email đã có tài khoản thì trả 409 với câu tiếng Việt.
 3. Lưu dòng `employee` (`status = ACTIVE`, chi nhánh đã chọn) và gán role đã chọn qua Admin API.
 4. Gửi mail để người đó tự đặt mật khẩu (execute actions email, `UPDATE_PASSWORD`); KeyCloak gửi qua SMTP của realm tới Mailpit. Mail này gửi ngay trong transaction, không đợi commit: gửi lỗi thì hủy cả việc thêm, vì chưa có chức năng gửi lại mail.
 5. Bước 3 hoặc 4 lỗi, hay transaction bị hủy ở bước sau (ghi audit, commit), thì transaction hủy dòng `employee`, và backend xóa user vừa tạo trên KeyCloak để hai bên không lệch.
 
 Mỗi lần ghi lên KeyCloak, Service đăng ký luôn việc làm ngược lại; Spring chạy việc đó sau khi transaction bị hủy hoặc commit lỗi, commit được thì bỏ qua (`TransactionSynchronization`). Áp dụng cho mọi thao tác ở mục này: thêm (xóa user), sửa (trả email, họ tên cũ), gán role (bỏ role vừa thêm, thêm lại role vừa bỏ), khóa và mở khóa (đặt lại `enabled`). Làm ngược lại cũng lỗi thì ghi log kèm dữ liệu để sửa tay trên KeyCloak (`keycloak_id`, tên role, email và họ tên cũ). Mất kết nối database đúng lúc commit thì không rõ database đã lưu hay chưa (Spring báo `STATUS_UNKNOWN`), nên vẫn làm ngược lại và ghi log để đối chiếu hồ sơ với KeyCloak.
+
+KeyCloak treo hoặc tắt: mặc định thư viện gọi Admin API chờ mãi, mỗi thao tác đang chờ giữ một kết nối database nên 10 thao tác là cả app đứng. Vì vậy:
+
+- Nối tới KeyCloak chờ tối đa 2 giây, mỗi lần gọi chờ trả lời tối đa 10 giây; quá thì 503 (mục 3).
+- Trước mỗi thao tác ghi và trước khi đọc danh sách, backend hỏi KeyCloak còn trả lời không (đọc địa chỉ công khai của realm, chờ tối đa 3 giây) khi chưa mở transaction, nên lúc KeyCloak tắt không ai giữ kết nối database.
+- Hết giờ giữa một lần ghi thì không rõ KeyCloak đã ghi hay chưa, nên cũng làm ngược lại khi hủy transaction.
 
 ### Sửa hồ sơ, gán chi nhánh
 
@@ -180,8 +189,8 @@ Mỗi lần ghi lên KeyCloak, Service đăng ký luôn việc làm ngược l�
 - Danh sách role mới thay cho danh sách cũ: backend so với role hiện có trên KeyCloak rồi thêm hoặc bỏ từng role. Mỗi lần gán ghi 1 dòng audit.
 - `MAKER`, `CHECKER` chỉ gán được khi đã có chi nhánh; `ADMIN` không cần chi nhánh.
 - `ADMIN` không đi cùng `MAKER` hoặc `CHECKER` (docs/01-chuc-nang.md mục 1): backend trả 409, Drawer báo lỗi dưới ô Role trước khi gửi.
-- Bỏ role `MAKER` của người còn phiếu Chờ duyệt hoặc Bị từ chối do họ tạo thì 409 "<Họ tên> còn <n> phiếu đang Chờ duyệt hoặc Bị từ chối. Hãy xử lý xong các phiếu này trước khi bỏ role Giao dịch viên." (chốt 13/11/2026). Người hết role không hủy được phiếu của mình, và hủy thay chỉ áp dụng khi người tạo bị khóa, nên không chặn thì phiếu kẹt mãi (QT-03). `EmployeeMapper` đếm phiếu bằng cách đọc chéo bảng `ticket`. Kiểm trước khi gọi KeyCloak.
-- Người đang Chờ cấp quyền được gán role đầu tiên thì gửi mail "Tài khoản đã được kích hoạt", nhắc đăng nhập lại (CN-05). Mail chỉ đi khi transaction commit: commit lỗi thì role trên KeyCloak được trả lại, nên không được báo đã kích hoạt. Từ PR mail kết quả phiếu (18/11/2026), gán role ghi một sự kiện outbox `EMPLOYEE_ACTIVATED` trong cùng transaction, `notification` nhận qua Kafka rồi mới gửi (spec phiếu mục 9.1, B2); trước đó gửi thẳng bằng Spring Mail sau `afterCommit`. Trên máy gửi tới `localhost:1025`; trong Docker gửi tới `mailpit:1025`.
+- Bỏ role `MAKER` của người còn phiếu Chờ duyệt hoặc Bị từ chối do họ tạo thì 409 "<Họ tên> còn <n> phiếu đang Chờ duyệt hoặc Bị từ chối. Hãy xử lý xong các phiếu này trước khi bỏ role Giao dịch viên." (chốt 13/11/2026). Người hết role không hủy được phiếu của mình, và hủy thay chỉ áp dụng khi người tạo bị khóa, nên không chặn thì phiếu kẹt mãi (QT-03). `EmployeeMapper` đếm phiếu bằng cách đọc chéo bảng `ticket`. Kiểm trước khi gọi KeyCloak. Người đó đang tạo phiếu đúng lúc này thì hai việc chờ nhau: gán role khóa dòng `employee` của họ (`FOR UPDATE`) rồi mới đếm, tạo phiếu giữ cùng dòng đó (`FOR SHARE`) tới khi phiếu lưu xong. Hoặc Admin nhận 409, hoặc phiên đã bị thu hồi và phiếu không được tạo (401).
+- Người đang Chờ cấp quyền được gán role đầu tiên thì gửi mail "Tài khoản đã được kích hoạt", nhắc đăng nhập lại (CN-05); người đang bị khóa thì không gửi, vì chưa đăng nhập được. Mail chỉ đi khi transaction commit: commit lỗi thì role trên KeyCloak được trả lại, nên không được báo đã kích hoạt. Từ PR mail kết quả phiếu (18/11/2026), gán role ghi một sự kiện outbox `EMPLOYEE_ACTIVATED` trong cùng transaction, `notification` nhận qua Kafka rồi mới gửi (spec phiếu mục 9.1, B2); trước đó gửi thẳng bằng Spring Mail sau `afterCommit`. Trên máy gửi tới `localhost:1025`; trong Docker gửi tới `mailpit:1025`.
 - Role nằm trong token nên nhân viên phải đăng nhập lại mới nhận quyền mới.
 - Có bỏ role thì backend ghi `employee.sessions_invalid_before` (thời điểm ngay sau khi KeyCloak bỏ role): phiên đang mở của người đó bị bộ lọc trong `auth` đẩy ra ở thao tác kế tiếp, để role vừa bỏ không còn dùng được. Chỉ thêm role thì không đẩy ra.
 - Màn hình: một Drawer dùng chung cho Thêm, Sửa, Gán role theo bản thiết kế. Drawer Gán role có cả ô Chi nhánh; đổi chi nhánh thì lưu chi nhánh trước rồi mới gán role. Lưu chi nhánh xong mà gán role lỗi thì bảng tải lại (chi nhánh đã đổi), Drawer giữ nguyên; bấm Lưu lần nữa chỉ gán role, không lưu lại chi nhánh.
@@ -191,6 +200,8 @@ Mỗi lần ghi lên KeyCloak, Service đăng ký luôn việc làm ngược l�
 - Khóa: hỏi xác nhận theo màn 3.13 ("Khóa nhân viên ...? Người này bị đăng xuất ngay và không đăng nhập được nữa. Phiếu họ đã tạo vẫn giữ nguyên.", nút "Khóa" màu đỏ). Backend đặt `status = LOCKED`, Admin API đặt `enabled = false` và đăng xuất mọi phiên KeyCloak của người đó.
 - Đăng xuất trên KeyCloak lỗi thì chỉ ghi log, không hủy việc khóa: tài khoản đã tắt nên KeyCloak không cho đăng nhập lại (kể cả bằng phiên SSO còn lại), và phiên của app đã bị thu hồi.
 - Mở khóa: `status = ACTIVE`, `enabled = true`.
+- Khóa người đã bị khóa, mở khóa người đang không bị khóa (Admin khác vừa làm trước, bảng trên màn còn cũ): 409, không ghi thêm dòng audit; màn Nhân viên tải lại bảng.
+- Hai Admin khóa nhau, hoặc bỏ role Admin của nhau, đúng cùng lúc: khóa và gán role đều khóa dòng `employee` của cả hai người (theo thứ tự id) rồi kiểm lại người đang thao tác còn là Admin. Người đến sau nhận 409 "Bạn vừa bị khóa hoặc bỏ role Admin, nên thao tác này không được thực hiện", nên hệ thống luôn còn ít nhất một Admin.
 - Khóa cũng ghi `sessions_invalid_before`, nên mở khóa trước khi người đó gọi API thì phiên cũ vẫn không dùng lại được.
 - Bộ lọc trong `auth` (`RevokedSessionFilter`): mỗi request vào `/api` của người đã đăng nhập đọc `employee.status` và `sessions_invalid_before` theo `keycloak_id`; gặp `LOCKED`, hoặc phiên đăng nhập trước `sessions_invalid_before`, thì xóa session và trả 401 dạng JSON.
 - Giờ đăng nhập so với mốc là lúc bắt đầu đổi code lấy token (`LoginStartTimeFilter` ghi ở request KeyCloak chuyển về, đăng nhập thành công thì chép vào session). Không dùng giờ tạo session: session có từ lúc mở trang đăng nhập KeyCloak, đổi mã session sau đăng nhập vẫn giữ giờ tạo cũ, nên người đăng nhập xong sau mốc bị đẩy ra thêm 1 lần. Session chưa có giờ đăng nhập thì dùng giờ tạo session. React xử lý như phiên hết hạn: mở trang hoặc F5 (`/api/me`) thì chuyển sang đăng nhập, API khác thì hiện hộp thoại phiên hết hạn; không có thông báo riêng cho việc bị thu hồi. Đăng nhập lại thì KeyCloak từ chối vì tài khoản đã tắt (bị khóa), hoặc cấp token có role mới (bị bỏ role).
@@ -229,7 +240,7 @@ Backend, test nhanh (`*Test`, `@WebMvcTest`, service KeyCloak và mail thay bằ
 4. Thêm nhân viên trùng email → 409; tạo trên KeyCloak xong mà lưu hồ sơ lỗi, hoặc transaction bị hủy ở bước sau → user trên KeyCloak bị xóa. Sửa, gán role, khóa, mở khóa mà transaction bị hủy → KeyCloak được trả về như cũ; đăng xuất trên KeyCloak lỗi → vẫn khóa. Mất kết nối database lúc commit → vẫn làm ngược lại và ghi log để đối chiếu; làm ngược lại lỗi → log ghi đủ dữ liệu để sửa tay.
 5. Gán `MAKER` cho người chưa có chi nhánh → 409; gán `ADMIN` cùng `MAKER` hoặc `CHECKER` → 409; Admin tự khóa mình hoặc tự đổi role của mình → 409.
 6. Gán role đầu tiên cho người Chờ cấp quyền → gửi mail kích hoạt sau khi commit, transaction bị hủy → không gửi; thêm role cho người đã có role → không gửi.
-7. Khóa → gọi tắt tài khoản và đăng xuất phiên trên KeyCloak; người bị khóa gọi `/api` → 401 và session bị xóa. Bỏ role → ghi `sessions_invalid_before` sau khi KeyCloak bỏ role; chỉ thêm role → không ghi; đăng nhập trước mốc đó gọi `/api` → 401, đăng nhập sau → đi qua, kể cả khi session tạo trước mốc.
+7. Hai Admin khóa nhau, bỏ role của nhau cùng lúc → chỉ một người xong; tạo phiếu và bỏ role Giao dịch viên cùng lúc → không còn phiếu của người đã hết role; KeyCloak không trả lời → 503. Khóa → gọi tắt tài khoản và đăng xuất phiên trên KeyCloak; người bị khóa gọi `/api` → 401 và session bị xóa. Bỏ role → ghi `sessions_invalid_before` sau khi KeyCloak bỏ role; chỉ thêm role → không ghi; đăng nhập trước mốc đó gọi `/api` → 401, đăng nhập sau → đi qua, kể cả khi session tạo trước mốc.
 8. Đăng nhập bằng email đã thuộc hồ sơ khác → chuyển tới `/loi-dang-nhap`, không có session, không lỗi 500. Đăng nhập với email đã tự đổi trên KeyCloak → cập nhật hồ sơ kèm 1 dòng audit "Sửa"; không đổi gì → không có dòng audit.
 
 Backend, test chậm (`*IT`, Testcontainers):

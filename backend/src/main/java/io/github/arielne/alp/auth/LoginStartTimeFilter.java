@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.time.Instant;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -22,6 +23,22 @@ public class LoginStartTimeFilter extends OncePerRequestFilter {
 
     /** Tên thuộc tính lưu giờ bắt đầu đăng nhập, dùng cho cả request (Instant) và session (số mili giây). */
     static final String LOGIN_STARTED_AT = "alp.loginStartedAt";
+
+    /**
+     * Giờ bắt đầu đổi code lấy token của lần đăng nhập này (LoginSuccessHandler lưu vào session).
+     * Session chưa có giờ đó (đăng nhập trước khi có code này) thì dùng giờ tạo session: sớm hơn giờ đăng nhập,
+     * nên chỉ có thể đẩy ra thừa, không để lọt phiên đã bị thu hồi.
+     * Không có session (đăng nhập OAuth2 luôn có) thì coi như phiên vừa tạo.
+     */
+    static Instant loginStartedAt(HttpSession session) {
+        if (session == null) {
+            return Instant.now();
+        }
+        if (session.getAttribute(LOGIN_STARTED_AT) instanceof Long startedAtMillis) {
+            return Instant.ofEpochMilli(startedAtMillis);
+        }
+        return Instant.ofEpochMilli(session.getCreationTime());
+    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {

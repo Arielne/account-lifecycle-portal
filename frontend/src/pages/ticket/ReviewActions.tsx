@@ -5,8 +5,9 @@
 // hỏng (spec import mục 8.2), khi đó báo câu của backend và tải lại trang.
 import { useState } from 'react'
 import { App, Button, Flex, Form, Input, Modal, Tooltip, Typography } from 'antd'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { readApiError, showApiError } from '../../api/apiError.ts'
+import { useSendOnce } from '../../api/useSendOnce.ts'
 import { ACCOUNT_STATUS_LABELS } from '../../components/accountStatus.ts'
 import { useCurrentUser } from '../auth/useCurrentUser.ts'
 import { formatNumber } from '../catalog/format.ts'
@@ -47,7 +48,7 @@ function ReviewActions({ ticket, busy = false, onReviewed, onConflict }: ReviewA
   const batchQuery = useTicketBatch(ticket)
   const batch = ticket.importBatchId === null ? undefined : batchQuery.data
 
-  const reviewMutation = useMutation({
+  const reviewMutation = useSendOnce({
     mutationFn: async (request: ReviewRequest): Promise<TicketReviewResult> => {
       if (request.decision === 'APPROVED') {
         return approveTicket(ticket.id)
@@ -71,6 +72,8 @@ function ReviewActions({ ticket, busy = false, onReviewed, onConflict }: ReviewA
       setOpenModal(null)
       const apiError = readApiError(error)
       if (apiError?.status === 409) {
+        // Phiếu vừa được người khác xử lý nên số phiếu chờ ở menu cũng đã đổi.
+        void queryClient.invalidateQueries({ queryKey: [PENDING_REVIEW_SUMMARY_QUERY_KEY] })
         message.warning(apiError.message)
         onConflict()
         return

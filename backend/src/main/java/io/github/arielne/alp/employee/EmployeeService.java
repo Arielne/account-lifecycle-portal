@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -78,5 +79,18 @@ public class EmployeeService {
         }
         OffsetDateTime invalidBefore = state.getSessionsInvalidBefore();
         return invalidBefore != null && loginStartedAt.isBefore(invalidBefore.toInstant());
+    }
+
+    /**
+     * Như isSessionRevoked, gọi ở đầu transaction tạo phiếu: giữ dòng của người tạo tới khi phiếu lưu xong rồi mới hỏi.
+     * Admin bỏ role Giao dịch viên thì khóa cùng dòng này trước khi đếm phiếu (EmployeeManagementService): hoặc Admin
+     * chờ phiếu lưu xong rồi thấy còn phiếu mở (409), hoặc phiên đã bị thu hồi và phiếu không được tạo. Không giữ dòng
+     * thì hai việc lọt qua nhau, còn lại phiếu của người không còn role.
+     * MANDATORY: giữ dòng chỉ có tác dụng trong transaction, gọi ngoài transaction thì báo lỗi ngay.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean isSessionRevokedForNewTicket(String keycloakId, Instant loginStartedAt) {
+        employeeMapper.holdByKeycloakId(keycloakId);
+        return isSessionRevoked(keycloakId, loginStartedAt);
     }
 }

@@ -1,6 +1,7 @@
 // Bố cục của layout chung. Màu nền Sider, Header, nội dung lấy từ theme token (theme/theme.ts).
 // Chỉ đặt màu chữ cho khối tên ngân hàng: khối này là div của mình, không phải class của AntD.
 .layout {
+  position: relative;
   min-height: 100vh;
 }
 
@@ -28,6 +29,20 @@
   min-height: 64px;
   padding-block: 16px;
   line-height: inherit;
+}
+
+// Khung hẹp (cùng mốc 768px với Sider): menu mở ra thì nằm đè lên nội dung, không ép nội dung còn hơn trăm px; header
+// chừa chỗ cho nút mở menu ở góc trái.
+@media (max-width: 767.98px) {
+  .sider {
+    position: absolute;
+    z-index: 10;
+    inset-block: 0;
+  }
+
+  .header {
+    padding-inline-start: 56px;
+  }
 }
 
 .content {

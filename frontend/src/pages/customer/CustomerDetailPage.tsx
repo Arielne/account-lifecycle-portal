@@ -11,6 +11,7 @@ import { readApiError } from '../../api/apiError.ts'
 import AccountStatusTag from '../../components/AccountStatusTag.tsx'
 import type { AccountStatus } from '../../components/accountStatus.ts'
 import CodeText from '../../components/CodeText.tsx'
+import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import { ticketTypeLabel } from '../../components/ticketType.ts'
 import { openTicketState } from '../account/accountActions.ts'
 import { ACCOUNTS_QUERY_KEY, fetchAccounts, type AccountFilters, type AccountItem } from '../account/accountApi.ts'
@@ -52,7 +53,10 @@ function CustomerDetailPage() {
   }
   const customer = customerQuery.data
   const ticketTotal = ticketsQuery.data?.total
-  const ticketsTab = (
+  // Lỗi tải mà để bảng trống thì người xem tưởng khách không có phiếu; tab Tài khoản cũng vậy.
+  const ticketsTab = ticketsQuery.isLoadingError ? (
+    <LoadErrorAlert onRetry={() => void ticketsQuery.refetch()} />
+  ) : (
     <TicketTable
       variant="customer"
       items={ticketsQuery.data?.items ?? []}
@@ -142,6 +146,9 @@ function CustomerAccounts({ customerId }: { customerId: number }) {
     queryKey: [ACCOUNTS_QUERY_KEY, filters, page],
     queryFn: () => fetchAccounts(filters, page),
   })
+  if (accountsQuery.isLoadingError) {
+    return <LoadErrorAlert onRetry={() => void accountsQuery.refetch()} />
+  }
   return (
     <Table
       rowKey="id"

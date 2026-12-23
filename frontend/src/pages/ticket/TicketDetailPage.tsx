@@ -37,8 +37,9 @@ function TicketDetailPage() {
     void ticketQuery.refetch()
   }
 
-  if (!Number.isInteger(id) || ticketQuery.isError) {
-    return <TicketLoadError error={ticketQuery.error} />
+  // isLoadingError: lỗi khi chưa có dữ liệu. Tải lại nền lỗi thì giữ phiếu đang xem, không mất lý do từ chối đang gõ.
+  if (!Number.isInteger(id) || ticketQuery.isLoadingError) {
+    return <TicketLoadError error={ticketQuery.error} onRetry={() => void ticketQuery.refetch()} />
   }
   if (ticketQuery.isPending) {
     return (

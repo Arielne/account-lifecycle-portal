@@ -2,7 +2,7 @@
 // → Xác nhận, một Form giữ giá trị qua các bước. Tham số URL hợp lệ thì điền sẵn: ?loai= bỏ bước 1, ?taiKhoan= số
 // tài khoản (đi từ chi tiết tài khoản), ?khachHang= khách đã có (đi từ chi tiết khách hàng). Giá trị lạ thì bỏ qua.
 // Chi nhánh của phiếu là chi nhánh của người tạo, backend tự lấy (QT-04); React chỉ hiện tên chi nhánh.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { App, Button, Card, Flex, Form, Result, Segmented, Steps } from 'antd'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -91,10 +91,17 @@ function CreateTicketPage() {
     enabled: customerId !== undefined,
   })
 
+  // Bấm Gửi hai lần sát nhau: cả hai đều qua bước kiểm ô trước khi nút kịp khóa. Ref đổi giá trị ngay (state thì tới
+  // lần vẽ sau mới đổi) nên lần bấm sau thấy đã gửi và dừng, chỉ có một phiếu. Gửi lỗi, hoặc bấm "Tạo phiếu khác", thì
+  // gửi lại được.
+  const hasSent = useRef(false)
   const createMutation = useMutation({
     mutationFn: (values: CreateTicketFormValues) => createTicket(toCreateData(values), selectedFiles(values.files)),
     onSuccess: (ticket) => setCreated(ticket),
-    onError: (error) => showApiError(error, message),
+    onError: (error) => {
+      hasSent.current = false
+      showApiError(error, message, form)
+    },
   })
 
   /** Kiểm các ô của bước đang mở; đúng thì sang bước sau, ở bước cuối thì gửi phiếu. */
@@ -108,6 +115,10 @@ function CreateTicketPage() {
       setStep(step + 1)
       return
     }
+    if (hasSent.current) {
+      return
+    }
+    hasSent.current = true
     createMutation.mutate(form.getFieldsValue(true))
   }
 
@@ -119,6 +130,7 @@ function CreateTicketPage() {
     setEligibility(null)
     setCustomerCheck(null)
     setCreated(null)
+    hasSent.current = false
     setSearchParams({}, { replace: true })
   }
 

@@ -95,6 +95,10 @@ spring:
   task:
     execution:
       mode: force
+  # Số có phần lẻ (1.5 tháng) gửi vào ô số nguyên thì trả 400. Mặc định Jackson tự cắt còn 1 rồi lưu.
+  jackson:
+    deserialization:
+      accept-float-as-int: false
   # Giấy tờ của phiếu: mỗi file tối đa 5 MB, một lần gửi tối đa 5 file (spec phiếu, mục 11.1).
   servlet:
     multipart:

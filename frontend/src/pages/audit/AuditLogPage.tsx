@@ -6,6 +6,7 @@ import { Button, Card, DatePicker, Flex, Form, Select, Table, Typography } from 
 import type { TableColumnsType } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import CodeText from '../../components/CodeText.tsx'
+import { DATE_FILTER_LIMITS } from '../../components/dateFilterLimits.ts'
 import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import { formatDate } from '../catalog/format.ts'
@@ -71,6 +72,8 @@ function AuditLogPage() {
         <Table
           rowKey="id"
           size="middle"
+          // Khung hẹp hơn 900px thì bảng cuộn ngang bên trong Card, không ép cột Mô tả còn vài chữ mỗi dòng.
+          scroll={{ x: 900 }}
           loading={auditLogsQuery.isPending}
           columns={COLUMNS}
           dataSource={auditLogsQuery.data?.items ?? []}
@@ -120,6 +123,7 @@ function FilterBar({ filters, employees, onChange, onClear }: FilterBarProps) {
       </Form.Item>
       <Form.Item label="Khoảng thời gian">
         <DatePicker.RangePicker
+          {...DATE_FILTER_LIMITS}
           format="DD/MM/YYYY"
           onChange={(_dates, dateTexts) =>
             onChange({ ...filters, from: toIsoDate(dateTexts[0]), to: toIsoDate(dateTexts[1]) })

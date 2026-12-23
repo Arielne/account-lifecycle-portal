@@ -1,10 +1,13 @@
 package io.github.arielne.alp.notification;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,10 +58,40 @@ class NotificationMailSenderTest {
     }
 
     @Test
-    @DisplayName("Máy chủ mail báo bận (4xx): ném lỗi để Spring Kafka gửi lại sau")
-    void busyServerIsRetried() throws IOException {
-        try (FakeSmtpServer server = FakeSmtpServer.refusingRecipient("451 4.3.0 Try again later")) {
-            assertThrows(MailSendException.class, () -> send(server, RECIPIENT));
+    @DisplayName("Địa chỉ bị tạm từ chối (4xx): ném lỗi để Spring Kafka gửi lại sau; lỗi ném ra không kèm địa chỉ, vì"
+            + " Spring Kafka ghi nó vào log")
+    void temporaryRefusalIsRetriedWithoutAddress() throws IOException {
+        try (FakeSmtpServer server = FakeSmtpServer.refusingRecipient(
+                "450 4.2.1 <khach.binh@example.com>: Recipient address rejected: try again later")) {
+            MailSendException exception = assertThrows(RecipientRefusedForNowException.class,
+                    () -> send(server, RECIPIENT));
+
+            assertEquals("máy chủ mail tạm từ chối địa chỉ người nhận (mã 450)", exception.getMessage());
+            assertFalse(stackTraceOf(exception).contains(RECIPIENT));
+        }
+    }
+
+    @Test
+    @DisplayName("Địa chỉ bị tạm từ chối 20 lần (khoảng 15 phút): bỏ qua mail đó để các mail sau đi tiếp; máy chủ nhận"
+            + " được một lần thì đếm lại từ đầu")
+    void endlessTemporaryRefusalIsSkipped() throws IOException {
+        JavaMailSenderImpl connection = new JavaMailSenderImpl();
+        NotificationMailSender mailSender = new NotificationMailSender(connection);
+        try (FakeSmtpServer refusing = FakeSmtpServer.refusingRecipient("452 4.2.2 Mailbox full");
+                FakeSmtpServer accepting = FakeSmtpServer.accepting()) {
+            connect(connection, refusing);
+            for (int attempt = 1; attempt < NotificationMailSender.MAX_TEMPORARY_REFUSALS; attempt++) {
+                assertThrows(RecipientRefusedForNowException.class, () -> send(mailSender, RECIPIENT));
+            }
+
+            // Từ lần thứ 20 thì bỏ qua, kể cả khi Spring Kafka còn gọi lại vì một mail khác của cùng phiếu
+            assertFalse(send(mailSender, RECIPIENT));
+            assertFalse(send(mailSender, RECIPIENT));
+
+            connect(connection, accepting);
+            assertTrue(send(mailSender, RECIPIENT));
+            connect(connection, refusing);
+            assertThrows(RecipientRefusedForNowException.class, () -> send(mailSender, RECIPIENT));
         }
     }
 
@@ -66,7 +99,9 @@ class NotificationMailSenderTest {
     @DisplayName("Máy chủ mail từ chối người gửi (cấu hình sai, không phải do khách): ném lỗi để gửi lại khi đã sửa")
     void refusedSenderIsRetried() throws IOException {
         try (FakeSmtpServer server = FakeSmtpServer.refusingSender("553 5.7.1 Sender not allowed")) {
-            assertThrows(MailSendException.class, () -> send(server, RECIPIENT));
+            MailSendException exception = assertThrows(MailSendException.class, () -> send(server, RECIPIENT));
+
+            assertFalse(stackTraceOf(exception).contains(RECIPIENT));
         }
     }
 
@@ -77,14 +112,30 @@ class NotificationMailSenderTest {
         FakeSmtpServer server = FakeSmtpServer.accepting();
         server.close();
 
-        // Chạy và kiểm tra kết quả
-        assertThrows(MailSendException.class, () -> send(server, RECIPIENT));
+        // Chạy và kiểm tra kết quả: vẫn nói được là lỗi kết nối
+        MailSendException exception = assertThrows(MailSendException.class, () -> send(server, RECIPIENT));
+        assertEquals("máy chủ mail chưa nhận mail (ConnectException)", exception.getMessage());
     }
 
     private boolean send(FakeSmtpServer server, String to) {
-        JavaMailSenderImpl mailSender = new JavaMailSenderImpl();
-        mailSender.setHost(server.host());
-        mailSender.setPort(server.port());
-        return new NotificationMailSender(mailSender).send(to, "Kết quả yêu cầu Phong tỏa", "Nội dung", MAIL_NAME);
+        JavaMailSenderImpl connection = new JavaMailSenderImpl();
+        connect(connection, server);
+        return send(new NotificationMailSender(connection), to);
+    }
+
+    private boolean send(NotificationMailSender mailSender, String to) {
+        return mailSender.send(to, "Kết quả yêu cầu Phong tỏa", "Nội dung", MAIL_NAME);
+    }
+
+    private void connect(JavaMailSenderImpl connection, FakeSmtpServer server) {
+        connection.setHost(server.host());
+        connection.setPort(server.port());
+    }
+
+    /** Mọi dòng log sẽ có khi ghi exception này, kể cả các lỗi nguyên nhân bên trong. */
+    private String stackTraceOf(Exception exception) {
+        StringWriter text = new StringWriter();
+        exception.printStackTrace(new PrintWriter(text));
+        return text.toString();
     }
 }

@@ -1,5 +1,6 @@
 // Test 27 của spec phiếu: màn Chờ duyệt tự chọn phiếu đầu (hoặc phiếu ở ?phieu=); duyệt xong tải lại và mở phiếu kế;
-// nút khóa trong lúc gửi; nhận 409 thì hiện cảnh báo và tải lại; nhãn "Gửi lại lần N" theo D1.
+// nút khóa trong lúc gửi; nhận 409 thì hiện cảnh báo, tải lại danh sách và số phiếu chờ ở menu; nhãn "Gửi lại lần N"
+// theo D1; chi tiết phiếu tải lỗi thì báo lỗi, không quay mãi.
 // vi.mock thay các hàm gọi API bằng hàm giả. Màn hiện 2 cột từ breakpoint md, nên test giả lập màn rộng.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -13,6 +14,7 @@ import {
   approveTicket,
   fetchPendingReview,
   fetchTicket,
+  PENDING_REVIEW_SUMMARY_QUERY_KEY,
   type PendingTicket,
   type TicketDetail,
 } from './ticketApi.ts'
@@ -195,8 +197,9 @@ describe('PendingReviewPage', () => {
     expect(approveTicket).toHaveBeenCalledWith(1)
   })
 
-  it('Nhận 409 (phiếu vừa được người khác xử lý) thì hiện cảnh báo của backend và tải lại danh sách', async () => {
+  it('Nhận 409 (phiếu vừa được người khác xử lý) thì báo câu của backend, tải lại danh sách và số ở menu', async () => {
     // Chuẩn bị
+    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     vi.mocked(fetchPendingReview).mockResolvedValue([pending(1, 1, false)])
     vi.mocked(approveTicket).mockRejectedValue(conflictError('Phiếu này vừa được người khác xử lý'))
     renderAt('/phieu/cho-duyet')
@@ -208,6 +211,22 @@ describe('PendingReviewPage', () => {
     // Kiểm tra kết quả
     expect(await screen.findByText('Phiếu này vừa được người khác xử lý')).toBeInTheDocument()
     await waitFor(() => expect(fetchPendingReview).toHaveBeenCalledTimes(2))
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [PENDING_REVIEW_SUMMARY_QUERY_KEY] })
+    invalidateSpy.mockRestore()
+  })
+
+  it('Chi tiết phiếu tải lỗi: báo lỗi kèm nút Thử lại thay vì quay mãi; bấm Thử lại thì hiện phiếu', async () => {
+    // Chuẩn bị: danh sách tải được, chi tiết lỗi lần đầu
+    vi.mocked(fetchPendingReview).mockResolvedValue([pending(1, 1, false)])
+    vi.mocked(fetchTicket).mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue(detail(1))
+    renderAt('/phieu/cho-duyet')
+
+    // Chạy
+    expect(await screen.findByText('Không tải được dữ liệu. Vui lòng thử lại sau ít phút.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('PYC-2026-0001 · Phong tỏa')).toBeInTheDocument()
   })
 
   it('Màn hẹp: chỉ có danh sách; bấm phiếu thì mở trang chi tiết, trang đó biết đi tới từ Chờ duyệt', async () => {

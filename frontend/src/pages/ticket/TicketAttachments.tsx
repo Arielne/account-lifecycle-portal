@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { App, Button, Card, List, Typography } from 'antd'
 import { DownloadOutlined, EyeOutlined, FileOutlined } from '@ant-design/icons'
 import { showApiError } from '../../api/apiError.ts'
-import { saveFile, temporaryUrl } from '../../components/fileSave.ts'
+import { saveFile, showFileInTab } from '../../components/fileSave.ts'
 import { fetchAttachment, type TicketDetail } from './ticketApi.ts'
 import { formatFileSize } from './ticketFormat.ts'
 
@@ -37,7 +37,7 @@ function TicketAttachments({ ticketId, attachments }: TicketAttachmentsProps) {
     setLoadingKey(`view-${attachment.id}`)
     try {
       const file = await fetchAttachment(ticketId, attachment.id)
-      newTab.location.href = temporaryUrl(file)
+      showFileInTab(file, newTab)
     } catch (error) {
       newTab.close()
       showApiError(error, message)

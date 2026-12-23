@@ -20,6 +20,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
+    static final String UNAUTHORIZED_MESSAGE = "Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.";
+
     private final ObjectMapper objectMapper;
 
     @Override
@@ -33,8 +35,7 @@ public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
         response.setStatus(HttpStatus.UNAUTHORIZED.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        ApiErrorResponse body = new ApiErrorResponse(HttpStatus.UNAUTHORIZED.value(),
-                "Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.");
+        ApiErrorResponse body = new ApiErrorResponse(HttpStatus.UNAUTHORIZED.value(), UNAUTHORIZED_MESSAGE);
         objectMapper.writeValue(response.getWriter(), body);
     }
 }

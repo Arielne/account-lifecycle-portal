@@ -23,4 +23,6 @@ COPY db/migrations /app/db/migrations
 # Dữ liệu mẫu giả, chỉ được nạp khi chạy profile demo (compose.yaml bật profile này cho container backend).
 COPY db/seeds /app/db/seeds
 EXPOSE 8081
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Hết bộ nhớ thì thoát hẳn để Docker bật lại (restart trong compose.yaml). Không có cờ này thì app vẫn chạy mà không
+# trả lời ai nữa.
+ENTRYPOINT ["java", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]

@@ -27,8 +27,10 @@ import { DownloadOutlined, FileExcelOutlined, InboxOutlined } from '@ant-design/
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { readApiError, showApiError } from '../../api/apiError.ts'
+import { useSendOnce } from '../../api/useSendOnce.ts'
 import CodeText from '../../components/CodeText.tsx'
 import { saveFile } from '../../components/fileSave.ts'
+import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import { formatLocalDate, formatNumber } from '../catalog/format.ts'
 import { TICKETS_QUERY_KEY } from '../ticket/ticketApi.ts'
@@ -44,6 +46,7 @@ import {
   uploadImportFile,
   type ImportBatch,
   type ImportRow,
+  type ImportRowScope,
 } from './importApi.ts'
 import {
   checkedPercent,
@@ -321,9 +324,10 @@ function CheckResult({ batch, requestingUnit }: CheckResultProps) {
   const [page, setPage] = useState(1)
   const [downloading, setDownloading] = useState(false)
 
+  const scope = rowScope(filter, batch.status === 'SUBMITTED')
   const rowsQuery = useQuery({
-    queryKey: [IMPORT_ROWS_QUERY_KEY, batch.id, filter, page],
-    queryFn: () => fetchImportRows(batch.id, filter === ALL ? undefined : filter, '', page),
+    queryKey: [IMPORT_ROWS_QUERY_KEY, batch.id, scope ?? ALL, page],
+    queryFn: () => fetchImportRows(batch.id, scope, '', page),
     // Đổi trang thì giữ bảng cũ tới khi có trang mới, bảng không bị nháy trống.
     placeholderData: keepPreviousData,
   })
@@ -334,7 +338,7 @@ function CheckResult({ batch, requestingUnit }: CheckResultProps) {
     void queryClient.invalidateQueries({ queryKey: [IMPORT_ROWS_QUERY_KEY, batch.id] })
   }
 
-  const submitMutation = useMutation({
+  const submitMutation = useSendOnce({
     mutationFn: () => submitImportBatch(batch.id, requestingUnit),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [TICKETS_QUERY_KEY] })
@@ -436,6 +440,7 @@ function CheckResult({ batch, requestingUnit }: CheckResultProps) {
             Các dòng hợp lệ gộp thành 1 phiếu lô, dù file có 1 dòng hay nhiều dòng. Dòng lỗi không được gửi.
           </Typography.Text>
         </Flex>
+        {rowsQuery.isError && <LoadErrorAlert onRetry={() => void rowsQuery.refetch()} />}
         <Table
           rowKey="id"
           size="small"
@@ -456,6 +461,17 @@ function CheckResult({ batch, requestingUnit }: CheckResultProps) {
       </Flex>
     </Card>
   )
+}
+
+/**
+ * Nhóm dòng cần hỏi backend theo ô lọc. Lô đã gửi thì dòng hợp lệ nằm trong phiếu và đổi kết quả khi duyệt (Đã tạo,
+ * Đã bỏ), nên hỏi TICKET để vẫn thấy đủ; hỏi VALID thì lô đã duyệt không còn dòng nào.
+ */
+function rowScope(filter: RowFilter, submitted: boolean): ImportRowScope | undefined {
+  if (filter === ALL) {
+    return undefined
+  }
+  return filter === 'VALID' && submitted ? 'TICKET' : filter
 }
 
 /** "Xong lúc 10:21 · 19/10/2026" (giờ của máy người xem). */

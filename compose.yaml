@@ -99,6 +99,9 @@ services:
     # và tự đặt được header X-Forwarded-For (IP ghi vào audit log).
     ports:
       - "127.0.0.1:8081:8081"
+    # Backend hết bộ nhớ thì tự thoát (Dockerfile), Docker bật lại. Tối đa 5 lần: cấu hình sai (ví dụ mật khẩu database)
+    # thì dừng hẳn, không nối đi nối lại mãi.
+    restart: on-failure:5
     environment:
       # application.yml chỉ nghe ở 127.0.0.1 (cho lúc chạy bằng mvnw). Trong container phải nghe ở mọi địa chỉ
       # để Nginx gọi được qua mạng Docker; máy khác vẫn không vào được nhờ dòng ports ở trên.

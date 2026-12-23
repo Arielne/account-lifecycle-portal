@@ -1,6 +1,7 @@
 // Nút Xem, Tải giấy tờ (CN-15, QT-10): tải file qua API như mọi API khác, nên hết phiên hay giấy tờ không có thì báo
-// ngay trong app, trang đang mở không bị thay bằng chữ JSON của backend. jsdom (trình duyệt giả của test) không có
-// URL.createObjectURL và window.open, nên test thay bằng hàm giả và ghi lại link được bấm.
+// ngay trong app, trang đang mở không bị thay bằng chữ JSON của backend. Tab xem giấy tờ còn mở thì đường dẫn tạm còn
+// dùng được. jsdom (trình duyệt giả của test) không có URL.createObjectURL và window.open, nên test thay bằng hàm giả
+// và ghi lại link được bấm.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App as AntApp } from 'antd'
 import { AxiosError, AxiosHeaders } from 'axios'
@@ -30,7 +31,7 @@ function apiError(status: number, message: string): AxiosError {
 
 /** Tab giả mà window.open trả về: ghi lại địa chỉ được mở và việc tab bị đóng. */
 function fakeTab() {
-  return { opener: {} as unknown, location: { href: '' }, close: vi.fn() }
+  return { opener: {} as unknown, location: { href: '' }, closed: false, close: vi.fn() }
 }
 
 function renderAttachments() {
@@ -55,6 +56,7 @@ describe('TicketAttachments', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -129,5 +131,26 @@ describe('TicketAttachments', () => {
     // Kiểm tra kết quả
     expect(await screen.findByText(/Trình duyệt đang chặn cửa sổ mới/)).toBeInTheDocument()
     expect(fetchAttachment).not.toHaveBeenCalled()
+  })
+
+  it('Tab xem giấy tờ còn mở thì đường dẫn tạm còn dùng được (tải lại, lưu file); đóng tab thì mới xóa', async () => {
+    // Chuẩn bị
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const tab = fakeTab()
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    vi.mocked(fetchAttachment).mockResolvedValue(PDF_FILE)
+    renderAttachments()
+    fireEvent.click(screen.getByRole('button', { name: /Xem/ }))
+    await waitFor(() => expect(tab.location.href).toBe('blob:giay-to'))
+
+    // Chạy, kiểm tra: 10 phút sau tab vẫn mở
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+
+    // Chạy, kiểm tra: người dùng đóng tab
+    tab.closed = true
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:giay-to')
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
   })
 })

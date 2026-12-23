@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query'
 import { readApiError } from '../../api/apiError.ts'
 import AccountStatusTag from '../../components/AccountStatusTag.tsx'
 import CodeText from '../../components/CodeText.tsx'
+import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import { useCurrentUser } from '../auth/useCurrentUser.ts'
 import { formatLocalDate } from '../catalog/format.ts'
 import { fetchTickets, TICKETS_QUERY_KEY } from '../ticket/ticketApi.ts'
@@ -64,12 +65,17 @@ function AccountTickets({ accountId }: { accountId: number }) {
   const total = ticketsQuery.data?.total
   return (
     <Card title={total === undefined ? 'Lịch sử phiếu' : `Lịch sử phiếu (${total})`}>
-      <TicketTable
-        variant="account"
-        items={ticketsQuery.data?.items ?? []}
-        loading={ticketsQuery.isPending}
-        pagination={{ current: page, total: total ?? 0, onChange: setPage }}
-      />
+      {/* Lỗi tải mà để bảng trống thì người xem tưởng tài khoản chưa có phiếu nào. */}
+      {ticketsQuery.isLoadingError ? (
+        <LoadErrorAlert onRetry={() => void ticketsQuery.refetch()} />
+      ) : (
+        <TicketTable
+          variant="account"
+          items={ticketsQuery.data?.items ?? []}
+          loading={ticketsQuery.isPending}
+          pagination={{ current: page, total: total ?? 0, onChange: setPage }}
+        />
+      )}
     </Card>
   )
 }

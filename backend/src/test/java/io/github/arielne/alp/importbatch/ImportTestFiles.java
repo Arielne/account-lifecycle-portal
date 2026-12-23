@@ -1,11 +1,18 @@
 package io.github.arielne.alp.importbatch;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Row;
@@ -48,6 +55,55 @@ public final class ImportTestFiles {
             file.row(row);
         }
         return file.build();
+    }
+
+    /**
+     * File có đủ dòng tiêu đề, còn các dòng dữ liệu là XML viết tay (rowsXml): dùng cho các cách ghi ô mà POI không tự
+     * ghi ra, hoặc file rất nhiều dòng.
+     */
+    static byte[] withSheetXml(String rowsXml) {
+        String endOfRows = "</sheetData>";
+        return replacePart(withHeaders().build(), "xl/worksheets/sheet1.xml", (sheet, output) -> {
+            String xml = new String(sheet.readAllBytes(), StandardCharsets.UTF_8);
+            output.write(xml.replace(endOfRows, rowsXml + endOfRows).getBytes(StandardCharsets.UTF_8));
+        });
+    }
+
+    /** Thêm khoảng trắng vào cuối một phần của file .xlsx: nén lại thì nhỏ, giải nén ra thì dài thêm extraBytes. */
+    static byte[] padPart(byte[] xlsx, String partName, long extraBytes) {
+        byte[] spaces = " ".repeat(1024 * 1024).getBytes(StandardCharsets.UTF_8);
+        return replacePart(xlsx, partName, (part, output) -> {
+            part.transferTo(output);
+            for (long written = 0; written < extraBytes; written += spaces.length) {
+                output.write(spaces);
+            }
+        });
+    }
+
+    /** Chép file .xlsx (là file ZIP), riêng phần partName thì ghi lại bằng rewriter. */
+    private static byte[] replacePart(byte[] xlsx, String partName, PartRewriter rewriter) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipInputStream source = new ZipInputStream(new ByteArrayInputStream(xlsx));
+             ZipOutputStream target = new ZipOutputStream(bytes)) {
+            ZipEntry entry;
+            while ((entry = source.getNextEntry()) != null) {
+                target.putNextEntry(new ZipEntry(entry.getName()));
+                if (entry.getName().equals(partName)) {
+                    rewriter.rewrite(source, target);
+                } else {
+                    source.transferTo(target);
+                }
+                target.closeEntry();
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+        return bytes.toByteArray();
+    }
+
+    @FunctionalInterface
+    private interface PartRewriter {
+        void rewrite(InputStream part, OutputStream output) throws IOException;
     }
 
     ImportTestFiles headers(List<String> customHeaders) {

@@ -38,8 +38,9 @@ export function readApiError(error: unknown): ApiErrorResponse | null {
 }
 
 /**
- * Hiện lỗi của một lần gọi API ghi. Có form và lỗi có fieldErrors thì gắn lỗi vào từng ô;
- * còn lại hiện message.error. Lỗi 401 bỏ qua vì httpClient đã mở hộp thoại phiên hết hạn.
+ * Hiện lỗi của một lần gọi API ghi. Có form và lỗi có fieldErrors thì gắn lỗi vào từng ô; ô không có trên màn (form
+ * nhiều bước, ô nằm ở bước trước) thì câu lỗi hiện bằng message.error. Còn lại hiện message.error với câu của backend.
+ * Lỗi 401 bỏ qua vì httpClient đã mở hộp thoại phiên hết hạn.
  */
 export function showApiError(error: unknown, messageApi: MessageInstance, form?: FormInstance) {
   if (isUnauthorizedError(error)) {
@@ -47,13 +48,22 @@ export function showApiError(error: unknown, messageApi: MessageInstance, form?:
   }
   const apiError = readApiError(error)
   if (form && apiError && apiError.fieldErrors.length > 0) {
+    // getFieldsError trả mọi ô đang có trên màn, kể cả ô không lỗi.
+    const shownFields = new Set(form.getFieldsError().map((field) => field.name.join('.')))
+    const hiddenErrors = apiError.fieldErrors.filter((fieldError) => !shownFields.has(fieldError.field))
     form.setFields(toFormFieldErrors(apiError.fieldErrors))
+    if (hiddenErrors.length > 0) {
+      messageApi.error(hiddenErrors.map((fieldError) => fieldError.message).join('. '))
+    }
     return
   }
   messageApi.error(apiError?.message ?? SYSTEM_ERROR_MESSAGE)
 }
 
-/** Gom lỗi theo ô (một ô có thể có nhiều lỗi) thành dạng form.setFields cần: { name, errors }. */
+/**
+ * Gom lỗi theo ô (một ô có thể có nhiều lỗi) thành dạng form.setFields cần: { name, errors }. Ô nằm trong nhóm được
+ * backend ghi có dấu chấm ("newCustomer.cccd"), còn Form gọi bằng mảng (['newCustomer', 'cccd']).
+ */
 function toFormFieldErrors(fieldErrors: ApiFieldError[]) {
   const errorsByField = new Map<string, string[]>()
   for (const fieldError of fieldErrors) {
@@ -61,5 +71,5 @@ function toFormFieldErrors(fieldErrors: ApiFieldError[]) {
     errors.push(fieldError.message)
     errorsByField.set(fieldError.field, errors)
   }
-  return Array.from(errorsByField, ([name, errors]) => ({ name, errors }))
+  return Array.from(errorsByField, ([field, errors]) => ({ name: field.split('.'), errors }))
 }
