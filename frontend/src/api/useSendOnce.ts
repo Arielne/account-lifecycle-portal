@@ -1,6 +1,6 @@
-// useMutation cho các nút Lưu, Duyệt, Từ chối, Hủy phiếu, Gửi lô: bấm đúp chỉ gửi một lần. Khóa nút bằng isPending chưa
-// đủ: Form kiểm các ô xong mới gửi và React vẽ lại thì nút mới khóa, nên lần bấm thứ hai lọt qua, gửi thêm một yêu cầu
-// và hiện báo lỗi trùng ngay cạnh câu báo thành công.
+// useMutation cho các nút Lưu, Duyệt, Từ chối, Hủy phiếu, Gửi lô, Xuất báo cáo: bấm đúp chỉ gửi một lần. Khóa nút bằng
+// isPending chưa đủ: Form kiểm các ô xong mới gửi và React vẽ lại thì nút mới khóa, nên lần bấm thứ hai lọt qua, gửi
+// thêm một yêu cầu và hiện báo lỗi trùng ngay cạnh câu báo thành công.
 import { useRef } from 'react'
 import { useMutation, type UseMutationOptions } from '@tanstack/react-query'
 

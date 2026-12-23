@@ -54,7 +54,7 @@ Package của các module khác tạo khi bắt đầu module đó, không tạo
 | web | build từ `frontend/` | 80 | Nginx trả bản build React, chuyển `/api/`, `/oauth2/`, `/login/oauth2/`, `/logout` sang `backend:8081` |
 
 - Mọi cổng chỉ mở cho chính máy này: dòng `ports` nào cũng có `127.0.0.1:` ở đầu. Thiếu phần đó thì Docker mở cho cả mạng, máy khác cùng Wi-Fi vào được Redis, Kafka, Kafka UI, Mailpit mà không cần mật khẩu. Máy khác vốn không đăng nhập được vì KeyCloak chỉ dùng địa chỉ `localhost`.
-- `backend` hết bộ nhớ thì tự thoát (`-XX:+ExitOnOutOfMemoryError` trong Dockerfile) và Docker bật lại (`restart: on-failure:5`). Không có hai thứ này thì app vẫn hiện đang chạy mà không trả lời ai. Tối đa 5 lần, để cấu hình sai (ví dụ mật khẩu database) thì dừng hẳn.
+- `backend` hết bộ nhớ thì tự thoát (`-XX:+ExitOnOutOfMemoryError` trong Dockerfile) và Docker bật lại (`restart: on-failure:5`). Không có hai thứ này thì app vẫn hiện đang chạy mà không trả lời ai. Tối đa 5 lần, để cấu hình sai (ví dụ mật khẩu database) thì dừng hẳn. Mở lại máy thì Docker có thể tự bật riêng `backend`, các container khác thì không: chạy lại lệnh `up` để có đủ bộ.
 - Nginx hỏi lại địa chỉ mạng của container `backend` mỗi 10 giây (`resolve` trong khối `upstream`), nên tạo lại `backend` mà Docker cấp địa chỉ khác thì không phải khởi động lại `web`.
 - Ghim số phiên bản cho mọi image, không dùng `latest`. Ghi cả tag lẫn digest (`image:tag@sha256:...`), kể cả image gốc trong 2 Dockerfile; Dependabot mở Pull Request đổi cả hai khi có bản mới.
 - Không gắn profile cho 5 dịch vụ hạ tầng; `backend` và `web` thuộc profile `app`. Hằng ngày `docker compose up -d` chỉ chạy hạ tầng; chạy đủ bộ như lúc demo thì `docker compose --profile app up -d`.

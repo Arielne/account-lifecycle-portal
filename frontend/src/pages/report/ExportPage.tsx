@@ -5,8 +5,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Alert, App, Button, Card, DatePicker, Flex, Form, Radio, Select, Table, Typography, theme } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { DownloadOutlined, FileExcelOutlined, FilePdfOutlined } from '@ant-design/icons'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { showApiError } from '../../api/apiError.ts'
+import { useSendOnce } from '../../api/useSendOnce.ts'
 import { ACCOUNT_STATUS_LABELS, ACCOUNT_STATUSES, type AccountStatus } from '../../components/accountStatus.ts'
 import CodeText from '../../components/CodeText.tsx'
 import { DATE_FILTER_LIMITS } from '../../components/dateFilterLimits.ts'
@@ -136,7 +137,7 @@ function ExportPage() {
     enabled: type === 'APPROVED_TICKETS',
   })
 
-  const exportMutation = useMutation({
+  const exportMutation = useSendOnce({
     mutationFn: (variables: { request: ReportRequest; format: ReportFormat }) =>
       exportReport(variables.request, variables.format),
     onSuccess: (downloaded) => {

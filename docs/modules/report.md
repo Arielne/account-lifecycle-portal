@@ -139,7 +139,7 @@ Xem chi nhánh nào cũng được (QT-04: xem tài khoản và phiếu được
 - Định dạng: Excel (.xlsx) | PDF, kèm chữ "PDF tối đa 2.000 dòng; nhiều hơn thì chọn Excel."
 - Xem trước: bảng 5 dòng đầu và "5 dòng đầu · ước tính N dòng" (từ 5 dòng trở xuống chỉ "Ước tính N dòng", 0 dòng thì "Không có dòng nào"); tự tải lại khi đổi bộ lọc, đợi 0,4 giây sau lần đổi cuối (R6); Form chưa hợp lệ thì chưa gọi.
 - Chọn PDF mà số dòng trên 2.000: nút Xuất khóa, Alert nhắc chọn Excel. Quá 50.000 dòng thì khóa cả Excel.
-- Nút "Xuất báo cáo": đang chạy thì quay vòng, chữ "Đang tạo file…"; xong thì lưu file bằng link tạm từ blob, `message.success` "Đã tải <tên file>". Lỗi: đọc blob lỗi ra JSON để hiện `message` của backend.
+- Nút "Xuất báo cáo": đang chạy thì quay vòng, chữ "Đang tạo file…"; xong thì lưu file bằng link tạm từ blob, `message.success` "Đã tải <tên file>". Bấm đúp chỉ tải một file. Lỗi: đọc blob lỗi ra JSON để hiện `message` của backend.
 - Chữ nhỏ cuối thẻ: "Mỗi lần xuất ghi 1 dòng vào Audit log."
 
 ## 9. Audit log

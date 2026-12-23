@@ -9,6 +9,7 @@ import { App as AntApp } from 'antd'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { saveFile } from '../../components/fileSave.ts'
+import { clickTwiceQuickly } from '../../testing/clickTwiceQuickly.ts'
 import { CurrentUserContext, type CurrentUser } from '../auth/currentUser.ts'
 import { fetchBranches } from '../catalog/branchApi.ts'
 import type { DownloadedFile } from '../importbatch/importApi.ts'
@@ -232,6 +233,23 @@ describe('Màn Xuất báo cáo', () => {
     expect(saveFile).toHaveBeenCalledWith(file, 'tai-khoan_TanPhu_19102026.xlsx')
     expect(exportReport).toHaveBeenCalledWith({ type: 'ACCOUNTS', filter: ACCOUNT_FILTER }, 'XLSX')
     expect(exportButton()).toBeEnabled()
+  })
+
+  it('Bấm đúp nút Xuất thì chỉ tải một file', async () => {
+    // Chuẩn bị: file trả về sau lần bấm thứ hai, trả ngay thì nút mở lại trước
+    let finish: (downloaded: DownloadedFile) => void = () => {}
+    vi.mocked(exportReport).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    renderPage()
+    await screen.findByText('5 dòng đầu · ước tính 724 dòng')
+
+    // Chạy
+    await clickTwiceQuickly(exportButton())
+    await act(async () => finish({ file: new Blob(['xlsx']), fileName: 'tai-khoan_TanPhu_19102026.xlsx' }))
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('tai-khoan_TanPhu_19102026.xlsx')).toBeInTheDocument()
+    expect(exportReport).toHaveBeenCalledTimes(1)
+    expect(saveFile).toHaveBeenCalledTimes(1)
   })
 
   it('Xuất bị backend từ chối thì hiện câu của backend, không lưu file', async () => {
