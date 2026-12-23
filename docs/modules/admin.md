@@ -129,7 +129,7 @@ Quy tắc:
 | Không xóa được khi | Còn tài khoản dùng loại này | Còn nhân viên, khách hàng, tài khoản hoặc phiếu thuộc chi nhánh |
 
 - Xóa bị chặn ở backend: 409, câu báo nói rõ còn gì và bao nhiêu (QT-08). Màn Loại tài khoản khóa nút Xóa kèm Tooltip số tài khoản đang dùng; màn Chi nhánh hỏi xác nhận rồi hiện lỗi của backend, đúng như bản thiết kế.
-- Mã trùng: backend trả 409. Màn Chi nhánh còn kiểm tra khi rời ô Mã bằng `code-available`.
+- Mã trùng: backend trả 409. Hai Admin thêm cùng một mã đúng cùng lúc thì UNIQUE của Postgres chặn người sau, cũng 409 nói rõ trùng mã. Màn Chi nhánh còn kiểm tra khi rời ô Mã bằng `code-available`.
 - Màn hình theo bản thiết kế: ô tìm kiếm, bảng, Modal thêm và sửa. Danh mục ít dòng nên tìm và phân trang ngay ở React.
 - Điện thoại hiện theo nhóm số cho dễ đọc: 11 số nhóm 3-4-4 (`028 3911 2200`), 10 số nhóm 4-3-3 (`0901 234 567`).
 - Giảm "Chuyển ngủ đông sau" vẫn lưu bình thường; Form ghi chú như bản thiết kế, audit ghi giá trị trước và sau.
@@ -240,7 +240,7 @@ Backend, test nhanh (`*Test`, `@WebMvcTest`, service KeyCloak và mail thay bằ
 4. Thêm nhân viên trùng email → 409; tạo trên KeyCloak xong mà lưu hồ sơ lỗi, hoặc transaction bị hủy ở bước sau → user trên KeyCloak bị xóa. Sửa, gán role, khóa, mở khóa mà transaction bị hủy → KeyCloak được trả về như cũ; đăng xuất trên KeyCloak lỗi → vẫn khóa. Mất kết nối database lúc commit → vẫn làm ngược lại và ghi log để đối chiếu; làm ngược lại lỗi → log ghi đủ dữ liệu để sửa tay.
 5. Gán `MAKER` cho người chưa có chi nhánh → 409; gán `ADMIN` cùng `MAKER` hoặc `CHECKER` → 409; Admin tự khóa mình hoặc tự đổi role của mình → 409.
 6. Gán role đầu tiên cho người Chờ cấp quyền → gửi mail kích hoạt sau khi commit, transaction bị hủy → không gửi; thêm role cho người đã có role → không gửi.
-7. Hai Admin khóa nhau, bỏ role của nhau cùng lúc → chỉ một người xong; tạo phiếu và bỏ role Giao dịch viên cùng lúc → không còn phiếu của người đã hết role; KeyCloak không trả lời → 503. Khóa → gọi tắt tài khoản và đăng xuất phiên trên KeyCloak; người bị khóa gọi `/api` → 401 và session bị xóa. Bỏ role → ghi `sessions_invalid_before` sau khi KeyCloak bỏ role; chỉ thêm role → không ghi; đăng nhập trước mốc đó gọi `/api` → 401, đăng nhập sau → đi qua, kể cả khi session tạo trước mốc.
+7. Hai Admin khóa nhau, bỏ role của nhau cùng lúc → chỉ một người xong; hai Admin thêm loại tài khoản, chi nhánh trùng mã hoặc nhân viên trùng email cùng lúc → chỉ có 1 dòng, người sau 409 nói rõ trùng gì, KeyCloak không dư user; tạo phiếu và bỏ role Giao dịch viên cùng lúc → không còn phiếu của người đã hết role; KeyCloak không trả lời → 503. Khóa → gọi tắt tài khoản và đăng xuất phiên trên KeyCloak; người bị khóa gọi `/api` → 401 và session bị xóa. Bỏ role → ghi `sessions_invalid_before` sau khi KeyCloak bỏ role; chỉ thêm role → không ghi; đăng nhập trước mốc đó gọi `/api` → 401, đăng nhập sau → đi qua, kể cả khi session tạo trước mốc.
 8. Đăng nhập bằng email đã thuộc hồ sơ khác → chuyển tới `/loi-dang-nhap`, không có session, không lỗi 500. Đăng nhập với email đã tự đổi trên KeyCloak → cập nhật hồ sơ kèm 1 dòng audit "Sửa"; không đổi gì → không có dòng audit.
 
 Backend, test chậm (`*IT`, Testcontainers):

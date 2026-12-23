@@ -36,8 +36,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final String INVALID_VALUE_MESSAGE = "Giá trị không hợp lệ";
     private static final String INVALID_DATA_MESSAGE = "Dữ liệu chưa hợp lệ";
     private static final String INVALID_DATA_SQL_STATE = "22";
-    // Câu báo cho các constraint hay bị vi phạm khi 2 người lưu cùng lúc (tên do Postgres đặt hoặc ghi trong V3, V5).
+    // Câu báo cho các constraint hay bị vi phạm khi 2 người lưu cùng lúc (tên do Postgres đặt cho cột UNIQUE ở V1, V2,
+    // V3 hoặc ghi trong V5).
     private static final Map<String, String> CONSTRAINT_MESSAGES = Map.of(
+            "account_type_code_key", "Mã loại tài khoản đã tồn tại",
+            "branch_code_key", "Mã chi nhánh đã tồn tại",
+            "employee_email_key", "Email đã có hồ sơ nhân viên",
             "customer_cccd_key", "Số CCCD đã có hồ sơ khách hàng",
             "uq_ticket_open_per_account", "Tài khoản đang có phiếu khác chờ duyệt hoặc bị từ chối");
 

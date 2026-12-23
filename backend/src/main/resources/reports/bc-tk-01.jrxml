@@ -24,7 +24,9 @@
 	<group name="nhom" minHeightToStartNewPage="60">
 		<expression><![CDATA[$F{groupKey}]]></expression>
 		<groupHeader>
+			<!-- Báo cáo 0 dòng vẫn chạy qua phần này một lần với các field rỗng: không in dải nhóm, không thì ra chữ null. -->
 			<band height="22">
+				<printWhenExpression><![CDATA[$F{groupTitle} != null]]></printWhenExpression>
 				<element kind="textField" x="0" y="0" width="529" height="22" style="GroupHeader">
 					<expression><![CDATA[$F{groupTitle}]]></expression>
 				</element>

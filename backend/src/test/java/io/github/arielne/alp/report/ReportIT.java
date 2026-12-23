@@ -288,6 +288,66 @@ class ReportIT {
     }
 
     @Test
+    @DisplayName("Khoảng ngày không có dữ liệu: cả 3 báo cáo xem trước 0 dòng; Excel chỉ có dòng tiêu đề, PDF 1 trang"
+            + " với dòng tổng 0")
+    void rangeWithoutDataGivesZeroRows() throws Exception {
+        // Chuẩn bị: mỗi báo cáo có dữ liệu, nhưng nằm ngoài khoảng ngày đang lọc (tháng 1/1901)
+        OffsetDateTime october = OffsetDateTime.of(2026, 10, 10, 9, 0, 0, 0, VIETNAM);
+        createAccount(createCustomer("Khách Ngoài Khoảng"), branchId, "ACTIVE", LocalDate.of(2026, 10, 5));
+        String dormant = createAccount(createCustomer("Khách Ngủ Đông"), branchId, "DORMANT", LocalDate.of(2025, 1, 1));
+        addHistory(dormant, "DORMANT", october);
+        createTicket("PHONG_TOA", "APPROVED", "ACTIVE", checkerId, october);
+        Map<String, String> filters = Map.of(
+                "accounts", """
+                        {"openedFrom": "1901-01-01", "openedTo": "1901-01-31"}""",
+                "dormant-accounts", """
+                        {"dormantFrom": "1901-01-01", "dormantTo": "1901-01-31"}""",
+                "approved-tickets", """
+                        {"reviewedFrom": "1901-01-01", "reviewedTo": "1901-01-31"}""");
+
+        // Chạy và kiểm tra kết quả
+        for (Map.Entry<String, String> report : filters.entrySet()) {
+            MvcResult preview = preview(report.getKey(), report.getValue());
+            assertEquals(0, totalOf(preview));
+            assertEquals(List.of(), JsonPath.read(body(preview), "$.rows"));
+            assertEquals(0, lastRowOfExcel(export(report.getKey(), report.getValue(), "XLSX")));
+            String pdfText = singlePageOfPdf(export(report.getKey(), report.getValue(), "PDF"));
+            assertTrue(pdfText.contains("Tổng 0"), pdfText);
+            assertFalse(pdfText.contains("null"), pdfText);
+        }
+    }
+
+    @Test
+    @DisplayName("Bỏ trống mọi ô lọc là không lọc: Danh sách tài khoản, Tài khoản ngủ đông ra đủ mọi dòng; Phiếu đã"
+            + " duyệt thiếu khoảng ngày bắt buộc thì 400")
+    void blankFiltersReturnEveryRow() throws Exception {
+        // Chuẩn bị: thân request như màn Xuất báo cáo gửi khi không chọn ô nào
+        createAccount(createCustomer("Khách Không Lọc"), branchId, "ACTIVE", LocalDate.of(2026, 10, 5));
+        createAccount(createCustomer("Khách Không Lọc"), branchId, "DORMANT", LocalDate.of(2025, 1, 1));
+        String accountFilter = """
+                {"statuses": [], "branchId": null, "openedFrom": null, "openedTo": null}""";
+        String dormantFilter = """
+                {"branchId": null, "accountTypeId": null, "dormantFrom": null, "dormantTo": null}""";
+        String ticketFilter = """
+                {"reviewedFrom": null, "reviewedTo": null, "type": null, "reviewerId": null}""";
+
+        // Chạy
+        int accountTotal = totalOf(preview("accounts", accountFilter));
+        int dormantTotal = totalOf(preview("dormant-accounts", dormantFilter));
+        int accountRows = lastRowOfExcel(export("accounts", accountFilter, "XLSX"));
+        int dormantRows = lastRowOfExcel(export("dormant-accounts", dormantFilter, "XLSX"));
+
+        // Kiểm tra kết quả
+        assertEquals(count("SELECT count(*) FROM app.account"), accountTotal);
+        assertEquals(accountTotal, accountRows);
+        assertEquals(count("SELECT count(*) FROM app.account WHERE status = 'DORMANT'"), dormantTotal);
+        assertEquals(dormantTotal, dormantRows);
+        mockMvc.perform(exportRequest("approved-tickets", ticketFilter, "XLSX").with(maker()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.length()").value(2));
+    }
+
+    @Test
     @DisplayName("Test 13: xuất thêm đúng 1 dòng audit EXPORT; xem trước và xuất bị 400 không thêm dòng nào")
     void exportWritesOneAuditRow() throws Exception {
         // Chuẩn bị: 2.001 tài khoản, quá giới hạn của PDF
@@ -376,6 +436,25 @@ class ReportIT {
 
     private static List<String> accountNumbers(MvcResult result) throws Exception {
         return JsonPath.read(body(result), "$.rows[*].accountNumber");
+    }
+
+    /** Số thứ tự dòng cuối của sheet, dòng tiêu đề là 0: cũng chính là số dòng dữ liệu. */
+    private static int lastRowOfExcel(MvcResult result) throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(
+                result.getResponse().getContentAsByteArray()))) {
+            return workbook.getSheetAt(0).getLastRowNum();
+        }
+    }
+
+    /** Chữ của file PDF chỉ có 1 trang. */
+    private static String singlePageOfPdf(MvcResult result) throws Exception {
+        PdfReader reader = new PdfReader(result.getResponse().getContentAsByteArray());
+        try {
+            assertEquals(1, reader.getNumberOfPages());
+            return new PdfTextExtractor(reader).getTextFromPage(1).replaceAll("\\s+", " ");
+        } finally {
+            reader.close();
+        }
     }
 
     /** Tên các font có nhúng file font (FontFile2 là file TrueType) trong PDF. */

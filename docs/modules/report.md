@@ -120,7 +120,7 @@ Xem chi nhánh nào cũng được (QT-04: xem tài khoản và phiếu được
 - Dòng tổng cuối báo cáo tính sẵn ở Java rồi truyền vào làm tham số.
 - Dữ liệu truyền bằng `JRBeanCollectionDataSource` gồm các lớp có getter (Lombok `@Getter`): nguồn dữ liệu bean của Jasper đọc trường theo getter.
 - 3 mẫu biên dịch 1 lần lúc khởi động, giữ trong bộ nhớ (RT3); mẫu hỏng thì app không khởi động được.
-- PDF tối đa 2.000 dòng (CN-19).
+- PDF tối đa 2.000 dòng (CN-19). Báo cáo 0 dòng vẫn xuất được: có tiêu đề cột và dòng tổng 0, không có dải đầu nhóm.
 
 ## 7. Font tiếng Việt trong PDF
 
@@ -179,7 +179,7 @@ Backend, test chậm (`*IT`, Testcontainers Postgres có dữ liệu mẫu):
 9. Phiếu đã duyệt: có phiếu Đã duyệt và Hoàn tất, không có phiếu Chờ duyệt, Bị từ chối, Đã hủy; lọc người duyệt, loại phiếu (kể cả phiếu lô); khoảng ngày theo giờ Việt Nam ở 2 đầu.
 10. Xem trước trả 5 dòng và đúng tổng số dòng.
 11. Khởi động app biên dịch đủ 3 mẫu (bắt lỗi mẫu và lỗi lệch bản thư viện, RT2).
-12. Xuất PDF 60 dòng: file bắt đầu bằng `%PDF`; đọc lại bằng OpenPDF thấy font Be Vietnam Pro được nhúng, có chữ "Hoạt động", "Trang 1 / 2"; xuất Excel đọc lại bằng POI thấy đủ dòng. Thêm test nhanh vẽ thẳng 3 mẫu: giá trị rộng nhất (chữ số 0 và 4, mã phiếu, STT 2000) đọc lại còn nguyên; dòng tổng sang trang riêng vẫn có chân trang.
+12. Xuất PDF 60 dòng: file bắt đầu bằng `%PDF`; đọc lại bằng OpenPDF thấy font Be Vietnam Pro được nhúng, có chữ "Hoạt động", "Trang 1 / 2"; xuất Excel đọc lại bằng POI thấy đủ dòng. Thêm test nhanh vẽ thẳng 3 mẫu: giá trị rộng nhất (chữ số 0 và 4, mã phiếu, STT 2000) đọc lại còn nguyên; dòng tổng sang trang riêng vẫn có chân trang. Khoảng ngày không có dữ liệu: cả 3 báo cáo xem trước 0 dòng, xuất Excel chỉ có dòng tiêu đề, xuất PDF 1 trang với dòng tổng 0; bỏ trống mọi ô lọc là không lọc.
 13. Mỗi lần xuất thêm đúng 1 dòng audit `EXPORT`, `REPORT`; xem trước và xuất bị 400 không thêm dòng nào. Cả 3 báo cáo xuất được khi chạy ngoài transaction của test, như khi chạy thật.
 
 Frontend (Vitest + React Testing Library):

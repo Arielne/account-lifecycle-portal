@@ -122,6 +122,15 @@ async function goFromAccountToLastStep() {
   fireEvent.click(await screen.findByRole('checkbox', { name: /Tôi đã đối chiếu/ }))
 }
 
+/** Gõ ngày dd/mm/yyyy vào ô ngày, bấm Enter rồi rời ô. */
+function typeDate(input: HTMLElement, text: string) {
+  fireEvent.mouseDown(input)
+  fireEvent.focus(input)
+  fireEvent.change(input, { target: { value: text } })
+  fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+  fireEvent.blur(input)
+}
+
 /** Phiếu Mở tài khoản: chọn Khách hàng đã có, gõ đủ 12 số CCCD vào ô tìm rồi rời ô. */
 async function searchExistingCustomer(cccd: string): Promise<HTMLElement> {
   renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
@@ -386,6 +395,39 @@ describe('CreateTicketPage', () => {
     const isDisabled = (cell: Element) => cell.classList.contains('ant-picker-cell-disabled')
     expect(cells.slice(todayIndex).every(isDisabled)).toBe(true)
     expect(cells.slice(0, todayIndex).some(isDisabled)).toBe(false)
+  })
+
+  it('Gõ tay ngày sinh ở tương lai: ô không nhận, bấm Tiếp tục thì báo thiếu ngày sinh', async () => {
+    // Chuẩn bị
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const birthDateInput = await screen.findByRole('textbox', { name: 'Ngày sinh' })
+
+    // Chạy
+    typeDate(birthDateInput, '01/01/2099')
+    fireEvent.click(nextButton())
+
+    // Kiểm tra kết quả
+    expect(await screen.findByText('Vui lòng nhập ngày sinh')).toBeInTheDocument()
+    expect(birthDateInput).toHaveValue('')
+  })
+
+  it('Ngày cấp trước ngày sinh thì báo lỗi dưới ô; trùng thì hết lỗi; đổi ngày sinh thì kiểm lại', async () => {
+    // Chuẩn bị
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const birthDateInput = await screen.findByRole('textbox', { name: 'Ngày sinh' })
+    const issueDateInput = screen.getByRole('textbox', { name: 'Ngày cấp' })
+    const message = 'Ngày cấp không được trước ngày sinh'
+
+    // Chạy, kiểm tra kết quả
+    typeDate(birthDateInput, '15/03/1990')
+    typeDate(issueDateInput, '14/03/1990')
+    expect(await screen.findByText(message)).toBeInTheDocument()
+
+    typeDate(issueDateInput, '15/03/1990')
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument())
+
+    typeDate(birthDateInput, '16/03/1990')
+    expect(await screen.findByText(message)).toBeInTheDocument()
   })
 
   it('Bước 3: ô Giấy tờ đính kèm có dấu sao bắt buộc như ô Lý do', async () => {

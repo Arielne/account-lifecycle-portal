@@ -135,6 +135,28 @@ class PdfReportRendererTest {
         assertSummaryAloneWithFooters(ticketPages, "Tổng 21 phiếu");
     }
 
+    @Test
+    @DisplayName("Báo cáo không có dòng nào: cả 3 mẫu ra 1 trang có tiêu đề cột và dòng tổng 0, không in chữ null")
+    void emptyReportsHaveHeadersAndZeroTotal() throws IOException {
+        // Chạy
+        List<String> accountPages = accountPages(List.of());
+        List<String> dormantPages = dormantPages(List.of());
+        List<String> ticketPages = ticketPages(List.of());
+
+        // Kiểm tra kết quả
+        assertEmptyReport(accountPages, "Tổng 0");
+        assertEmptyReport(dormantPages, "Tổng 0 tài khoản");
+        assertEmptyReport(ticketPages, "Tổng 0 phiếu");
+    }
+
+    private static void assertEmptyReport(List<String> pages, String summary) {
+        assertEquals(1, pages.size());
+        String page = pages.get(0);
+        assertTrue(page.contains("STT"), page);
+        assertTrue(page.contains(summary), page);
+        assertFalse(page.contains("null"), page);
+    }
+
     /** Trang 2 chỉ có dòng tổng; mọi trang có người xuất và "Trang x / 2"; chỉ trang 1 có "Còn tiếp ở trang sau…". */
     private static void assertSummaryAloneWithFooters(List<String> pages, String summary) {
         String lastPage = pages.get(pages.size() - 1);
