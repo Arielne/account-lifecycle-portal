@@ -1,12 +1,13 @@
 // Màn Loại tài khoản (CN-20, màn 3.2): tìm, xem, thêm, sửa, xóa. Chỉ Admin vào được (RequireRole ở router).
 // Danh mục ít dòng nên tìm và phân trang ngay ở React. Backend vẫn tự kiểm quyền và kiểm dữ liệu (QT-07).
 import { useState } from 'react'
-import { App, Button, Card, Flex, Input, Popconfirm, Space, Table, Tooltip, Typography } from 'antd'
+import { App, Button, Card, Flex, Input, Popconfirm, Space, Tooltip, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { showApiError } from '../../api/apiError.ts'
 import CodeText from '../../components/CodeText.tsx'
+import ListTable from '../../components/ListTable.tsx'
 import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import AccountTypeFormModal from './AccountTypeFormModal.tsx'
@@ -69,7 +70,7 @@ function AccountTypePage() {
             {accountTypes.length} loại · {formatNumber(totalAccounts)} tài khoản đang dùng
           </Typography.Text>
         </Flex>
-        <Table
+        <ListTable
           rowKey="id"
           size="middle"
           loading={accountTypesQuery.isPending}
@@ -127,6 +128,7 @@ function buildColumns(
     {
       title: 'Thao tác',
       key: 'actions',
+      fixed: 'end',
       width: 128,
       render: (_value, accountType) => (
         <Space size={4}>

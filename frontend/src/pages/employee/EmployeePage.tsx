@@ -3,11 +3,12 @@
 // Mở từ nút "Gán role" của Tổng quan (?gan-role=<id>, CN-06 E8) thì mở sẵn ô gán role của người đó.
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { App, Badge, Button, Card, Flex, Input, Select, Space, Table, Tag, Typography } from 'antd'
+import { App, Badge, Button, Card, Flex, Input, Select, Space, Tag, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { showApiError } from '../../api/apiError.ts'
+import ListTable from '../../components/ListTable.tsx'
 import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import { ROLE_LABELS, ROLE_TAG_COLORS, type AppRole } from '../auth/currentUser.ts'
@@ -124,11 +125,9 @@ function EmployeePage() {
       {employeesQuery.isError && <LoadErrorAlert onRetry={() => void employeesQuery.refetch()} />}
       <Card>
         <FilterBar filters={filters} branches={branchesQuery.data ?? []} onChange={setFilters} />
-        <Table
+        <ListTable
           rowKey="id"
           size="middle"
-          // Khung hẹp hơn 800px thì bảng cuộn ngang bên trong Card, không tràn ra ngoài trang.
-          scroll={{ x: 800 }}
           loading={employeesQuery.isPending}
           columns={buildColumns(currentUser.keycloakId, actions)}
           dataSource={filterEmployees(employees, filters)}
@@ -242,6 +241,7 @@ function buildColumns(currentKeycloakId: string, actions: RowActions): TableColu
     {
       title: 'Thao tác',
       key: 'actions',
+      fixed: 'end',
       render: (_value, employee) => (
         <EmployeeActions employee={employee} isSelf={employee.keycloakId === currentKeycloakId} actions={actions} />
       ),

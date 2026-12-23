@@ -3,7 +3,7 @@
 // 10.6). Giao dịch viên có nút "Mở thêm tài khoản". Không hiện địa chỉ (spec khách hàng tài khoản, C5).
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Breadcrumb, Button, Card, Descriptions, Flex, Result, Table, Tabs, Typography } from 'antd'
+import { Breadcrumb, Button, Card, Descriptions, Flex, Result, Tabs, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
@@ -11,6 +11,7 @@ import { readApiError } from '../../api/apiError.ts'
 import AccountStatusTag from '../../components/AccountStatusTag.tsx'
 import type { AccountStatus } from '../../components/accountStatus.ts'
 import CodeText from '../../components/CodeText.tsx'
+import ListTable from '../../components/ListTable.tsx'
 import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import { ticketTypeLabel } from '../../components/ticketType.ts'
 import { openTicketState } from '../account/accountActions.ts'
@@ -120,7 +121,7 @@ function CustomerHeading({ customer }: { customer: CustomerDetail }) {
 
 function CustomerDescriptions({ customer }: { customer: CustomerDetail }) {
   return (
-    <Descriptions bordered column={3} size="middle">
+    <Descriptions bordered column={{ xs: 1, md: 2, xl: 3 }} size="middle">
       <Descriptions.Item label="Họ tên">{customer.fullName}</Descriptions.Item>
       <Descriptions.Item label="Ngày sinh">{formatLocalDate(customer.dateOfBirth)}</Descriptions.Item>
       <Descriptions.Item label="Giới tính">{customer.gender ?? '—'}</Descriptions.Item>
@@ -150,7 +151,7 @@ function CustomerAccounts({ customerId }: { customerId: number }) {
     return <LoadErrorAlert onRetry={() => void accountsQuery.refetch()} />
   }
   return (
-    <Table
+    <ListTable
       rowKey="id"
       size="middle"
       loading={accountsQuery.isPending}
@@ -183,6 +184,7 @@ const ACCOUNT_COLUMNS: TableColumnsType<AccountItem> = [
   {
     title: 'Thao tác',
     key: 'actions',
+    fixed: 'end',
     render: (_value, account) => <Link to={`/tai-khoan/${account.id}`}>Xem</Link>,
   },
 ]

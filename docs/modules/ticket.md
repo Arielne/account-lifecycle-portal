@@ -357,6 +357,7 @@ Phần `data` của request:
 - Chi tiết phiếu tải lỗi thì cột phải báo lỗi kèm nút Thử lại.
 - Phiếu lô: cột phải chỉ có số dòng và nút "Mở trang đầy đủ" sang `/phieu/:id` (CN-14).
 - Hết phiếu: Empty "Không còn phiếu nào chờ bạn duyệt".
+- Cột trái không đủ chỗ cho cả ô mã phiếu và Select loại phiếu thì Select xuống dòng dưới; cửa sổ từ khoảng 960px trở lên thì ô mã phiếu thấy hết một mã. Cửa sổ dưới breakpoint `xl` thì nội dung yêu cầu ở cột phải còn 1 cột.
 - Màn hẹp (dưới breakpoint `md` của AntD): chỉ có danh sách, bấm vào mở `/phieu/:id`; duyệt hoặc từ chối ở đó xong thì quay về `/phieu/cho-duyet`.
 
 ### 10.4 Tất cả phiếu (3.10)
@@ -372,7 +373,7 @@ Phần `data` của request:
 - Nút theo cờ của API: người tạo thấy "Sửa và gửi lại" (khi Bị từ chối) và "Hủy phiếu" (khi Chờ duyệt, Bị từ chối); kiểm soát viên thấy Từ chối, Duyệt (mục 8.3).
 - Hủy phiếu: Modal nói rõ hậu quả theo loại phiếu (Mở tài khoản: "Tài khoản đang Chờ mở sẽ chuyển sang Đã đóng."; loại khác: "Tài khoản <số> giữ nguyên trạng thái <A>."), phiếu Mở tài khoản cho khách mới thêm câu "Sai thông tin khách thì Sửa và gửi lại, đừng hủy: hồ sơ khách vẫn được giữ sau khi hủy." (D6), ô lý do (D4), nút "Xác nhận hủy phiếu". Người hủy thay người tạo đã bị khóa (D12) thấy thêm dòng "Người tạo <tên> đã bị khóa; bạn hủy thay."
 - `TicketDetailBody`, dùng chung với cột phải màn Chờ duyệt (CN-15):
-  - Steps: Tạo phiếu → Kiểm soát viên duyệt → Gửi mail → Hoàn tất. Bị từ chối, Đã hủy: bước đang dừng hiện trạng thái lỗi kèm chữ "Bị từ chối" hoặc "Đã hủy".
+  - Steps: Tạo phiếu → Kiểm soát viên duyệt → Gửi mail → Hoàn tất. Bị từ chối, Đã hủy: bước đang dừng hiện trạng thái lỗi kèm chữ "Bị từ chối" hoặc "Đã hủy". Ở cột phải màn Chờ duyệt và khi cửa sổ dưới breakpoint `xl` thì dùng kiểu nhỏ, chữ nằm dưới biểu tượng.
   - Nội dung yêu cầu: "Tài khoản <số> sẽ chuyển <A> → <B> khi phiếu được duyệt" (đã duyệt thì "đã chuyển"; đã hủy thì "Tài khoản <số> không chuyển <A> → <B> vì phiếu đã hủy", người dùng chốt 11/11/2026); Descriptions: Loại phiếu, Loại tài khoản, Chủ tài khoản (link sang chi tiết khách hàng), Số CCCD (đã che), Người tạo, Chi nhánh tạo, Ngày tạo, Số lần gửi, Lý do; phiếu Bị từ chối có thêm Lý do từ chối.
   - Giấy tờ đính kèm: chỉ giấy tờ đang dùng (`removed_at` rỗng); tên, dung lượng, nút Xem (mở tab mới) và Tải; không có nút xóa. Giấy tờ đã bỏ chỉ còn tên trong Lịch sử xử lý.
   - Hai nút Xem, Tải không phải link thẳng tới API: React tải file qua `httpClient` (axios, `responseType: 'blob'`) rồi mới hiện trong tab mới hoặc lưu bằng tên gốc. Nhờ vậy hết phiên thì hiện hộp thoại "Phiên đăng nhập đã hết hạn" như mọi API khác, giấy tờ không có thì báo lỗi ngay trong app; link thẳng thì tab chỉ hiện chữ JSON của backend, và nút Tải còn thay mất trang đang mở. Nút Xem mở tab trống ngay lúc bấm rồi mới tải file, vì trình duyệt chặn cửa sổ mở sau một lần chờ (chốt 18/11/2026). Đường dẫn tạm của file sống tới khi tab đó đóng, nên tải lại tab hay lưu file trong trình xem PDF vẫn được.

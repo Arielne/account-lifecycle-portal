@@ -97,11 +97,13 @@ function PendingReviewPage() {
         <Col xs={24} md={9}>
           <Card>
             <Flex vertical gap={12}>
-              <Flex gap={8}>
+              {/* Cột không đủ chỗ cho 2 ô thì ô loại phiếu xuống dòng dưới; 200px là vừa đủ thấy hết một mã phiếu. */}
+              <Flex wrap gap={8}>
                 <Input.Search
                   placeholder="Mã phiếu"
                   allowClear
                   onSearch={(value) => setCodeFilter(value)}
+                  style={{ flex: '1 1 200px' }}
                 />
                 <Select
                   allowClear
@@ -109,7 +111,7 @@ function PendingReviewPage() {
                   options={TYPE_OPTIONS}
                   value={typeFilter}
                   onChange={(value: TicketType | undefined) => setTypeFilter(value)}
-                  style={{ minWidth: 160 }}
+                  style={{ flex: '1 1 160px' }}
                 />
               </Flex>
               {/* Tải lỗi thì báo lỗi, không hiện "Không còn phiếu nào chờ bạn duyệt": danh sách rỗng là do lỗi. */}
@@ -175,7 +177,7 @@ function PendingList({ items, loading, activeId, onOpen }: PendingListProps) {
             aria-current={item.id === activeId}
           >
             <Flex vertical gap={4} style={{ width: '100%' }}>
-              <Flex justify="space-between">
+              <Flex wrap justify="space-between" gap="0 8px">
                 <CodeText>{item.code}</CodeText>
                 <Typography.Text type={item.overdue ? 'danger' : 'secondary'}>
                   {formatWaitingTime(item.waitingMinutes)}

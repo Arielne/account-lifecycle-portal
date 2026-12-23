@@ -3,7 +3,7 @@
 // Dùng ở trang 2.4 và cột phải của màn Chờ duyệt. CCCD đã che từ backend (QT-06); giấy tờ chỉ xem và tải qua
 // backend, không có nút xóa (QT-10).
 import { Link } from 'react-router'
-import { Card, Descriptions, Flex, Steps, Timeline, Typography } from 'antd'
+import { Card, Descriptions, Flex, Grid, Steps, Timeline, Typography } from 'antd'
 import type { StepsProps } from 'antd'
 import AccountStatusTag from '../../components/AccountStatusTag.tsx'
 import CodeText from '../../components/CodeText.tsx'
@@ -17,7 +17,10 @@ import { historyActionText, historyNoteText } from './ticketFormat.ts'
 
 interface TicketDetailBodyProps {
   ticket: TicketDetail
-  /** Cột hẹp (cột phải màn Chờ duyệt): Steps nhỏ, chữ nằm dưới biểu tượng để 4 bước không bị ngắt dòng. */
+  /**
+   * Cột hẹp (cột phải màn Chờ duyệt): Steps nhỏ, chữ nằm dưới biểu tượng để 4 bước không bị ngắt dòng; nội dung yêu
+   * cầu chỉ chia 2 cột khi cửa sổ đủ rộng.
+   */
   compact?: boolean
 }
 
@@ -29,7 +32,7 @@ function TicketDetailBody({ ticket, compact = false }: TicketDetailBodyProps) {
       </Card>
       {ticket.importBatchId === null ? (
         <>
-          <RequestContent ticket={ticket} />
+          <RequestContent ticket={ticket} compact={compact} />
           <TicketAttachments ticketId={ticket.id} attachments={ticket.attachments} />
         </>
       ) : (
@@ -42,6 +45,8 @@ function TicketDetailBody({ ticket, compact = false }: TicketDetailBodyProps) {
 
 /** Tạo phiếu → Kiểm soát viên duyệt → Gửi mail → Hoàn tất; Bị từ chối, Đã hủy thì bước đang dừng báo lỗi. */
 function TicketSteps({ ticket, compact }: { ticket: TicketDetail; compact: boolean }) {
+  // Cửa sổ dưới breakpoint xl thì trang chi tiết cũng dùng kiểu nhỏ, không thì bước cuối còn mỗi dòng một từ.
+  const narrow = Grid.useBreakpoint().xl === false
   let current = 1
   let status: StepsProps['status'] = 'process'
   let reviewDescription = 'Đang chờ duyệt'
@@ -65,13 +70,23 @@ function TicketSteps({ ticket, compact }: { ticket: TicketDetail; compact: boole
     { title: 'Gửi mail thông báo', content: 'Tự động sau khi duyệt' },
     { title: 'Hoàn tất', content: ticket.status === 'COMPLETED' ? 'Đã hoàn tất' : '' },
   ]
-  if (compact) {
-    return <Steps current={current} status={status} items={items} size="small" titlePlacement="vertical" />
+  if (compact || narrow) {
+    return (
+      <Steps
+        current={current}
+        status={status}
+        items={items}
+        size="small"
+        titlePlacement="vertical"
+        // Chừa khe giữa chữ của hai bước cạnh nhau, không thì ở cột hẹp chúng dính liền.
+        styles={{ itemSection: { paddingInline: 4 } }}
+      />
+    )
   }
   return <Steps current={current} status={status} items={items} />
 }
 
-function RequestContent({ ticket }: { ticket: TicketDetail }) {
+function RequestContent({ ticket, compact }: { ticket: TicketDetail; compact: boolean }) {
   const wording = changeWording(ticket.status)
   return (
     <Card title="Nội dung yêu cầu">
@@ -84,7 +99,14 @@ function RequestContent({ ticket }: { ticket: TicketDetail }) {
           {wording.after && <Typography.Text>{wording.after}</Typography.Text>}
         </Flex>
       )}
-      <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={contentItems(ticket)} />
+      <Descriptions
+        bordered
+        size="small"
+        // Khai cả sm để giữ 1 cột tới dưới xl: bề rộng không khớp mốc nào đã khai thì AntD tự chia 2–3 cột.
+        column={compact ? { xs: 1, sm: 1, xl: 2 } : { xs: 1, md: 2 }}
+        styles={{ label: { whiteSpace: 'nowrap' } }}
+        items={contentItems(ticket)}
+      />
     </Card>
   )
 }

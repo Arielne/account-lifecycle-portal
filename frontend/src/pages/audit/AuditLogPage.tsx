@@ -7,6 +7,7 @@ import type { TableColumnsType } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import CodeText from '../../components/CodeText.tsx'
 import { DATE_FILTER_LIMITS } from '../../components/dateFilterLimits.ts'
+import ListTable from '../../components/ListTable.tsx'
 import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import { formatDate } from '../catalog/format.ts'
@@ -69,11 +70,9 @@ function AuditLogPage() {
           onChange={changeFilters}
           onClear={clearFilters}
         />
-        <Table
+        <ListTable
           rowKey="id"
           size="middle"
-          // Khung hẹp hơn 900px thì bảng cuộn ngang bên trong Card, không ép cột Mô tả còn vài chữ mỗi dòng.
-          scroll={{ x: 900 }}
           loading={auditLogsQuery.isPending}
           columns={COLUMNS}
           dataSource={auditLogsQuery.data?.items ?? []}

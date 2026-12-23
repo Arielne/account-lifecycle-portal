@@ -2,12 +2,13 @@
 // Danh mục ít dòng nên tìm và phân trang ngay ở React. Xóa: hỏi xác nhận, chi nhánh còn được dùng thì
 // backend trả 409 và màn hiện câu báo lỗi của backend (QT-08).
 import { useState } from 'react'
-import { App, Button, Card, Flex, Input, Space, Table, Typography } from 'antd'
+import { App, Button, Card, Flex, Input, Space, Typography } from 'antd'
 import type { TableColumnsType } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { showApiError } from '../../api/apiError.ts'
 import CodeText from '../../components/CodeText.tsx'
+import ListTable from '../../components/ListTable.tsx'
 import LoadErrorAlert from '../../components/LoadErrorAlert.tsx'
 import PageHeading from '../../components/PageHeading.tsx'
 import BranchFormModal from './BranchFormModal.tsx'
@@ -73,7 +74,7 @@ function BranchPage() {
           />
           <Typography.Text type="secondary">{branches.length} chi nhánh</Typography.Text>
         </Flex>
-        <Table
+        <ListTable
           rowKey="id"
           size="middle"
           loading={branchesQuery.isPending}
@@ -122,6 +123,7 @@ function buildColumns(onEdit: (branch: Branch) => void, onDelete: (branch: Branc
     {
       title: 'Thao tác',
       key: 'actions',
+      fixed: 'end',
       width: 116,
       render: (_value, branch) => (
         <Space size={4}>
