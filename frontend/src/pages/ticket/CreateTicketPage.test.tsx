@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { App as AntApp } from 'antd'
 import { AxiosError, AxiosHeaders } from 'axios'
+import dayjs from 'dayjs'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clickTwiceQuickly } from '../../testing/clickTwiceQuickly.ts'
@@ -409,6 +410,22 @@ describe('CreateTicketPage', () => {
     // Kiểm tra kết quả
     expect(await screen.findByText('Vui lòng nhập ngày sinh')).toBeInTheDocument()
     expect(birthDateInput).toHaveValue('')
+  })
+
+  it('Khách mai mới đủ 15 tuổi thì báo lỗi dưới ô Ngày sinh; hôm nay vừa đủ thì hết lỗi (QT-14)', async () => {
+    // Chuẩn bị
+    renderAt('/phieu/tao-moi?loai=MO_TAI_KHOAN')
+    const birthDateInput = await screen.findByRole('textbox', { name: 'Ngày sinh' })
+    const message = 'Khách hàng phải từ đủ 15 tuổi'
+    const fifteenToday = dayjs().subtract(15, 'year')
+
+    // Chạy, kiểm tra kết quả
+    typeDate(birthDateInput, fifteenToday.add(1, 'day').format('DD/MM/YYYY'))
+    expect(await screen.findByText(message)).toBeInTheDocument()
+
+    typeDate(birthDateInput, fifteenToday.format('DD/MM/YYYY'))
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument())
+    expect(birthDateInput).toHaveValue(fifteenToday.format('DD/MM/YYYY'))
   })
 
   it('Ngày cấp trước ngày sinh thì báo lỗi dưới ô; trùng thì hết lỗi; đổi ngày sinh thì kiểm lại', async () => {

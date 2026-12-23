@@ -220,7 +220,7 @@ Phần `data` của request:
 ```
 
 - Phiếu Mở tài khoản: đúng một trong `customerId` và `newCustomer`, kèm `accountTypeId`. 3 loại còn lại: chỉ `accountNumber` (10 chữ số).
-- Hồ sơ khách mới: họ tên 2–100 ký tự, ít nhất 2 từ; ngày sinh ở quá khứ; CCCD đúng 12 chữ số (QT-05); ngày cấp không sau hôm nay và không trước ngày sinh; nơi cấp, địa chỉ bắt buộc; điện thoại 10–11 chữ số; email đúng dạng, không có dấu (máy chủ mail từ chối địa chỉ có dấu); giới tính `Nam`, `Nữ` hoặc rỗng. `reason` 1–500 ký tự; `confirmed` phải là `true`.
+- Hồ sơ khách mới: họ tên 2–100 ký tự, ít nhất 2 từ; ngày sinh ở quá khứ, khách từ đủ 15 tuổi (QT-14); CCCD đúng 12 chữ số (QT-05); ngày cấp không sau hôm nay và không trước ngày sinh; nơi cấp, địa chỉ bắt buộc; điện thoại 10–11 chữ số; email đúng dạng, không có dấu (máy chủ mail từ chối địa chỉ có dấu); giới tính `Nam`, `Nữ` hoặc rỗng. `reason` 1–500 ký tự; `confirmed` phải là `true`.
 - Các bước, trong 1 transaction:
   1. Kiểm: khách mới thì CCCD chưa có hồ sơ, hoặc hồ sơ có số đó chưa từng mở được tài khoản (D6); khách đã có thì hồ sơ không đang chờ duyệt (D5); 3 loại còn lại thì tài khoản đúng trạng thái theo bảng ở mục 5 và không có phiếu Chờ duyệt hoặc Bị từ chối (QT-03).
   2. Lưu file lên Storage (mục 11.1).
@@ -339,7 +339,7 @@ Phần `data` của request:
 
 - Steps 4 bước như thiết kế: Loại phiếu → Khách hàng & tài khoản → Lý do & giấy tờ → Xác nhận; một Form giữ giá trị qua các bước. Dòng phụ: "Phiếu sẽ chuyển tới kiểm soát viên Chi nhánh <tên> để duyệt".
 - Tham số URL: `loai` hợp lệ thì bỏ bước 1 (đi từ Tổng quan hoặc chi tiết tài khoản); `taiKhoan` điền sẵn số và kiểm ngay bằng `eligibility`; `khachHang` chọn sẵn "Khách hàng đã có" với khách đó (đi từ chi tiết khách hàng). Giá trị lạ thì bỏ qua.
-- Bước 2, khách mới: Form hồ sơ như bản thiết kế. Ô CCCD dùng `CccdInput`: hiện đủ khi đang gõ, che khi rời ô (QT-05). Gõ đủ 12 số thì gọi `customer-check`: `EXISTS` thì báo dưới ô và gợi ý chọn "Khách hàng đã có", khóa Tiếp tục; `PENDING` thì báo "Hồ sơ khách đang chờ duyệt ở phiếu <mã>", khóa Tiếp tục; `REUSABLE` thì hiện Alert "Số CCCD này có hồ sơ cũ chưa từng mở được tài khoản. Gửi phiếu sẽ thay hồ sơ đó bằng thông tin bạn nhập." và vẫn cho đi tiếp. Bước 4 nhắc lại câu này.
+- Bước 2, khách mới: Form hồ sơ như bản thiết kế. Khách chưa đủ 15 tuổi thì báo dưới ô Ngày sinh (QT-14). Ô CCCD dùng `CccdInput`: hiện đủ khi đang gõ, che khi rời ô (QT-05). Gõ đủ 12 số thì gọi `customer-check`: `EXISTS` thì báo dưới ô và gợi ý chọn "Khách hàng đã có", khóa Tiếp tục; `PENDING` thì báo "Hồ sơ khách đang chờ duyệt ở phiếu <mã>", khóa Tiếp tục; `REUSABLE` thì hiện Alert "Số CCCD này có hồ sơ cũ chưa từng mở được tài khoản. Gửi phiếu sẽ thay hồ sơ đó bằng thông tin bạn nhập." và vẫn cho đi tiếp. Bước 4 nhắc lại câu này.
 - Bước 2, khách đã có: nhập đủ 12 số CCCD, hiện thẻ khách (CCCD đã che, ngày sinh, chi nhánh, Tag các tài khoản đang có), rồi chọn loại tài khoản mở thêm. Sửa số CCCD thì thẻ khách mất ngay và phải tìm lại, để phiếu không tạo cho nhầm khách.
 - Bước 2, 3 loại còn lại: ô tìm số tài khoản gọi `eligibility`; hiện thẻ tài khoản và trạng thái trước → sau; không hợp lệ thì báo dưới ô (ví dụ "Tài khoản đang có phiếu <mã> chờ duyệt") và khóa nút Tiếp tục.
 - Bước 3: TextArea 500 ký tự có đếm; Upload.Dragger nhận PDF, JPG, PNG, tối đa 5 file, mỗi file 5 MB, kiểm trước ở trình duyệt (backend kiểm lại); dòng "Cần có: ..." theo loại phiếu (mục 2.2 của file chức năng). File giữ trong Form, gửi cùng request ở bước 4.
@@ -437,7 +437,7 @@ Thứ tự trong mỗi Pull Request: backend và test backend trước, giao di�
 Backend, test nhanh (`*Test`):
 
 1. Mỗi API của mục 6: chưa đăng nhập → 401; `ADMIN` → 403; sai role → 403 (`CHECKER` gọi POST `/api/tickets`, PUT, cancel, `eligibility`, `customer-check`; `MAKER` gọi approve, reject, `pending-review`) (QT-07).
-2. Tạo phiếu sai dữ liệu → 400 có `fieldErrors`: lý do quá 500 ký tự, CCCD 11 số, điện thoại sai, email có dấu, thiếu `confirmed`, gửi cả `customerId` lẫn `newCustomer`.
+2. Tạo phiếu sai dữ liệu → 400 có `fieldErrors`: lý do quá 500 ký tự, CCCD 11 số, điện thoại sai, email có dấu, khách chưa đủ 15 tuổi (QT-14), thiếu `confirmed`, gửi cả `customerId` lẫn `newCustomer`.
 3. File: không có file, 6 file, file 6 MB, file `.pdf` mà byte đầu là file khác → 400 (QT-10).
 4. State pattern: chạy đủ 25 cặp (5 trạng thái × 5 trạng thái); đúng các cặp ở mục 2.1 thì qua, còn lại 409 (QT-02).
 5. `TicketService`: người duyệt là người tạo → 403, kể cả người giữ cả `MAKER` và `CHECKER` (QT-01); khác chi nhánh → 403 (QT-04); phiếu tạo ra mang chi nhánh của người tạo dù request có gửi thêm trường chi nhánh (QT-04).
@@ -470,7 +470,7 @@ Quy trình (camunda-bpm-assert):
 
 Frontend (Vitest + React Testing Library):
 
-26. Tạo phiếu: `?loai=PHONG_TOA&taiKhoan=...` mở thẳng bước 2 đã điền sẵn; tài khoản không hợp lệ thì báo dưới ô và khóa Tiếp tục; `CccdInput` che khi rời ô (QT-05); `customer-check` trả `EXISTS`, `PENDING` thì khóa Tiếp tục, `REUSABLE` thì hiện Alert mà vẫn đi tiếp được; chưa tick Checkbox thì không gửi được.
+26. Tạo phiếu: `?loai=PHONG_TOA&taiKhoan=...` mở thẳng bước 2 đã điền sẵn; tài khoản không hợp lệ thì báo dưới ô và khóa Tiếp tục; `CccdInput` che khi rời ô (QT-05); `customer-check` trả `EXISTS`, `PENDING` thì khóa Tiếp tục, `REUSABLE` thì hiện Alert mà vẫn đi tiếp được; khách chưa đủ 15 tuổi thì báo dưới ô Ngày sinh (QT-14); chưa tick Checkbox thì không gửi được.
 27. Chờ duyệt: tự chọn phiếu đầu; duyệt xong tải lại và mở phiếu kế; nút khóa trong lúc gửi; nhận 409 thì hiện cảnh báo và tải lại; phiếu lô chỉ có số dòng và nút mở trang 2.4; `submit_count` 1 không có nhãn, `submit_count` 2 hiện "Gửi lại lần 1" (D1).
 28. Chi tiết phiếu: người tạo giữ cả `CHECKER` thấy nút Duyệt khóa kèm Tooltip (QT-01); người tạo thấy Sửa và gửi lại, Hủy phiếu khi Bị từ chối.
 29. Đổi số phút sang chữ: 0 → "Vừa gửi", 20 → "20 phút", 1200 → "20 giờ", 4080 → "2 ngày 20 giờ".

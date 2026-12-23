@@ -181,7 +181,7 @@ Theo thứ tự; sai bước nào thì 400 ngay, không tạo lô, không lưu f
    - Ô chữ: lấy nguyên chuỗi. Ô số ở cột CCCD, Điện thoại (Excel đã tự đổi thành số, mất số 0 ở đầu): lấy chuỗi số Excel hiện ra; thiếu chữ số thì lý do lỗi nhắc "ô cần kiểu Text để giữ số 0 ở đầu".
    - Ngày: ô kiểu ngày đọc thẳng; ô chữ phải đúng `dd/MM/yyyy`; khác thì "Ngày sinh sai định dạng, cần dd/MM/yyyy".
    - Họ tên, nơi cấp, địa chỉ chuẩn hóa bằng `TextNormalizer` (NFC, gộp khoảng trắng) như hồ sơ phiếu lẻ. Lô tạo hồ sơ bằng SQL (mục 8.1), không đi qua Java nữa, nên phải chuẩn hóa ngay ở bước này.
-3. Kiểm từng dòng bằng Bean Validation của `NewCustomerRequest` (hồ sơ khách mới ở màn Tạo phiếu, thuộc `ticket`) để luật hai nơi luôn giống nhau (IT9): họ tên ít nhất 2 từ, ngày sinh ở quá khứ, giới tính Nam, Nữ hoặc trống, CCCD 12 số, ngày cấp không sau hôm nay và không trước ngày sinh, nơi cấp, điện thoại 10–11 số, email đúng dạng và không có dấu, địa chỉ.
+3. Kiểm từng dòng bằng Bean Validation của `NewCustomerRequest` (hồ sơ khách mới ở màn Tạo phiếu, thuộc `ticket`) để luật hai nơi luôn giống nhau (IT9): họ tên ít nhất 2 từ, ngày sinh ở quá khứ, khách từ đủ 15 tuổi (QT-14), giới tính Nam, Nữ hoặc trống, CCCD 12 số, ngày cấp không sau hôm nay và không trước ngày sinh, nơi cấp, điện thoại 10–11 số, email đúng dạng và không có dấu, địa chỉ.
 4. Kiểm theo cả file, mỗi loại 1 câu SQL cho mọi số CCCD (truyền mảng, IT4):
    - CCCD lặp trong file → mọi dòng có số đó đều lỗi, "CCCD lặp với dòng 12, 40" (I3).
    - CCCD đã có hồ sơ khách hàng → "CCCD đã có hồ sơ khách hàng — dùng Mở thêm tài khoản" (kể cả hồ sơ chưa từng mở được tài khoản, I4).
@@ -372,7 +372,7 @@ Backend, test nhanh (`*Test`):
 1. Mỗi API ở mục 5: chưa đăng nhập → 401; `ADMIN` → 403; `CHECKER` gọi POST `/api/imports`, `submit`, `resubmit`, `template`, `error-file` → 403; Giao dịch viên khác xem lô chưa gửi, tải file lỗi → 403; `CHECKER` xem lô đã gửi, tải file gốc → 200 (QT-07).
 2. Kiểm tra nhanh: file `.xls`, `.csv` đổi đuôi, file Word đổi tên thành `.xlsx`, file 6 MB, file có mật khẩu → 400; sai 1 tiêu đề → 400 nêu đúng cột; 0 dòng, 1.001 dòng → 400; dòng trống ở giữa không bị đếm.
 3. Đọc ô: CCCD ô số mất số 0 → lỗi có nhắc kiểu Text; ngày ô kiểu ngày và ô chữ `dd/MM/yyyy` đều đọc được; `31/02/2000` → lỗi định dạng; họ tên NFD ra NFC.
-4. Mỗi lỗi ở CN-18 bước 4 có 1 test: thiếu nơi cấp, CCCD 11 số, điện thoại sai, email sai, email có dấu, ngày sinh không ở quá khứ, ngày cấp trước ngày sinh, mã loại tài khoản không tồn tại, CCCD lặp (mọi dòng lặp đều lỗi, I3).
+4. Mỗi lỗi ở CN-18 bước 4 có 1 test: thiếu nơi cấp, CCCD 11 số, điện thoại sai, email sai, email có dấu, ngày sinh không ở quá khứ, khách chưa đủ 15 tuổi (QT-14), ngày cấp trước ngày sinh, mã loại tài khoản không tồn tại, CCCD lặp (mọi dòng lặp đều lỗi, I3).
 5. File mẫu: tiêu đề khớp hằng số của phần đọc file; cột CCCD, Điện thoại kiểu Text; sheet Hướng dẫn có mã loại tài khoản.
 6. File lỗi: đúng các dòng lỗi, giữ chữ gốc, có cột "Lý do lỗi".
 

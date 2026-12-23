@@ -38,17 +38,18 @@ public class ImportRowChecker {
     private static final DateTimeFormatter DATE_TEXT = DateTimeFormatter.ofPattern("dd/MM/uuuu")
             .withResolverStyle(ResolverStyle.STRICT);
     /** Tên thuộc tính của NewCustomerRequest ứng với cột Excel, để xếp lý do theo thứ tự cột và để ô sai lưu rỗng. */
-    private static final Map<String, Integer> COLUMN_OF_PROPERTY = Map.of(
-            "fullName", ImportColumns.FULL_NAME,
-            "dateOfBirth", ImportColumns.DATE_OF_BIRTH,
-            "gender", ImportColumns.GENDER,
-            "cccd", ImportColumns.CCCD,
-            "idIssueDate", ImportColumns.ID_ISSUE_DATE,
-            "issueDateAfterBirth", ImportColumns.ID_ISSUE_DATE,
-            "idIssuePlace", ImportColumns.ID_ISSUE_PLACE,
-            "phone", ImportColumns.PHONE,
-            "email", ImportColumns.EMAIL,
-            "address", ImportColumns.ADDRESS);
+    private static final Map<String, Integer> COLUMN_OF_PROPERTY = Map.ofEntries(
+            Map.entry("fullName", ImportColumns.FULL_NAME),
+            Map.entry("dateOfBirth", ImportColumns.DATE_OF_BIRTH),
+            Map.entry("oldEnough", ImportColumns.DATE_OF_BIRTH),
+            Map.entry("gender", ImportColumns.GENDER),
+            Map.entry("cccd", ImportColumns.CCCD),
+            Map.entry("idIssueDate", ImportColumns.ID_ISSUE_DATE),
+            Map.entry("issueDateAfterBirth", ImportColumns.ID_ISSUE_DATE),
+            Map.entry("idIssuePlace", ImportColumns.ID_ISSUE_PLACE),
+            Map.entry("phone", ImportColumns.PHONE),
+            Map.entry("email", ImportColumns.EMAIL),
+            Map.entry("address", ImportColumns.ADDRESS));
 
     private final Validator validator;
     private final ImportBatchMapper importBatchMapper;

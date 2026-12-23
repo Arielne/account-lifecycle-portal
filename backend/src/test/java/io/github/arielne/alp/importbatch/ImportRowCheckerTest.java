@@ -10,7 +10,9 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
 import java.text.Normalizer;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -27,13 +29,18 @@ import org.junit.jupiter.api.Test;
  */
 class ImportRowCheckerTest {
 
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private ValidatorFactory validatorFactory;
     private ImportBatchMapper importBatchMapper;
     private ImportRowChecker checker;
 
     @BeforeEach
     void setUp() {
-        validatorFactory = Validation.buildDefaultValidatorFactory();
+        // "Hôm nay" tính theo giờ Việt Nam như app thật, để test không lệch ngày khi máy chạy giờ UTC.
+        validatorFactory = Validation.byDefaultProvider().configure()
+                .clockProvider(() -> Clock.system(VIETNAM))
+                .buildValidatorFactory();
         Validator validator = validatorFactory.getValidator();
         importBatchMapper = mock(ImportBatchMapper.class);
         when(importBatchMapper.findAccountTypeCodes()).thenReturn(List.of("TTCN", "TKL"));
@@ -124,7 +131,7 @@ class ImportRowCheckerTest {
             + " ngày cấp trùng ngày sinh thì hợp lệ")
     void birthDateAndIssueDateAreChecked() {
         // Chuẩn bị
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(VIETNAM);
         LocalDate birthDate = LocalDate.of(1990, 3, 15);
         List<ImportSourceRow> sources = List.of(
                 withDates(2, today, today),
@@ -142,6 +149,26 @@ class ImportRowCheckerTest {
         assertNull(rows.get(0).getDateOfBirth());
         assertNull(rows.get(2).getIdIssueDate());
         assertEquals("VALID", rows.get(3).getResult());
+    }
+
+    @Test
+    @DisplayName("Test 4: khách mai mới đủ 15 tuổi thì lỗi, ô ngày sinh lưu rỗng; hôm nay vừa đủ 15 tuổi, 17 tuổi thì"
+            + " hợp lệ (QT-14)")
+    void customerMustBeAtLeast15() {
+        // Chuẩn bị
+        LocalDate fifteenToday = LocalDate.now(VIETNAM).minusYears(15);
+        List<ImportSourceRow> sources = List.of(
+                withDates(2, fifteenToday.plusDays(1), fifteenToday.plusDays(1)),
+                withDates(3, fifteenToday, fifteenToday),
+                withDates(4, fifteenToday.minusYears(2), fifteenToday));
+
+        // Chạy
+        List<ImportRowRecord> rows = checker.check(9L, sources);
+
+        // Kiểm tra kết quả
+        assertEquals(Arrays.asList("Khách hàng phải từ đủ 15 tuổi", null, null), reasonsOf(rows));
+        assertNull(rows.get(0).getDateOfBirth());
+        assertEquals(fifteenToday, rows.get(1).getDateOfBirth());
     }
 
     @Test

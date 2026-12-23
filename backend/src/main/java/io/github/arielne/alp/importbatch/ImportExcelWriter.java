@@ -39,7 +39,7 @@ public class ImportExcelWriter {
     private static final int[] COLUMN_WIDTHS = {24, 13, 10, 15, 13, 28, 14, 28, 40, 18};
     private static final List<String> COLUMN_RULES = List.of(
             "Bắt buộc, 2–100 ký tự, ít nhất 2 từ",
-            "Bắt buộc, dạng dd/MM/yyyy, ở quá khứ",
+            "Bắt buộc, dạng dd/MM/yyyy, khách từ đủ 15 tuổi",
             "Nam, Nữ hoặc để trống",
             "Bắt buộc, đủ 12 chữ số; ô kiểu Text để giữ số 0 ở đầu; chưa có hồ sơ khách hàng",
             "Bắt buộc, dạng dd/MM/yyyy, không sau hôm nay, không trước ngày sinh",

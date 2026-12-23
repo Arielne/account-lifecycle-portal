@@ -3,7 +3,7 @@
 // duyệt thì báo dưới ô (D5); hồ sơ chưa từng mở được tài khoản thì báo sẽ ghi đè (D6) mà vẫn cho đi tiếp.
 import { Alert, Col, DatePicker, Form, Input, Row, Select, Typography } from 'antd'
 import type { FormRule } from 'antd'
-import type { Dayjs } from 'dayjs'
+import dayjs, { type Dayjs } from 'dayjs'
 import { readApiError } from '../../api/apiError.ts'
 import CccdInput from '../../components/CccdInput.tsx'
 import { REUSABLE_PROFILE_NOTE } from './createTicketForm.ts'
@@ -29,6 +29,21 @@ function isFutureDate(date: Dayjs): boolean {
 /** Ngày sinh phải trước hôm nay (backend kiểm cùng quy tắc), nên cả hôm nay cũng không chọn được. */
 function isTodayOrFutureDate(date: Dayjs): boolean {
   return !date.isBefore(new Date(), 'day')
+}
+
+const MINIMUM_AGE = 15
+
+/**
+ * Khách phải từ đủ 15 tuổi (QT-14, backend kiểm cùng quy tắc). Báo dưới ô chứ không khóa ngày trong lịch, vì gõ tay một
+ * ngày bị khóa thì ô tự xóa ngày đó mà không nói lý do.
+ */
+const minimumAgeRule: FormRule = {
+  validator(_rule, value?: Dayjs) {
+    if (value && value.isAfter(dayjs().subtract(MINIMUM_AGE, 'year'), 'day')) {
+      return Promise.reject(new Error(`Khách hàng phải từ đủ ${MINIMUM_AGE} tuổi`))
+    }
+    return Promise.resolve()
+  },
 }
 
 function NewCustomerFields({ branchName, accountTypeOptions, customerCheck, onCustomerCheckChange, ownCustomerId }:
@@ -86,7 +101,7 @@ function NewCustomerFields({ branchName, accountTypeOptions, customerCheck, onCu
         </Col>
         <Col xs={24} md={8}>
           <Form.Item name={['newCustomer', 'dateOfBirth']} label="Ngày sinh"
-            rules={[{ required: true, message: 'Vui lòng nhập ngày sinh' }]}>
+            rules={[{ required: true, message: 'Vui lòng nhập ngày sinh' }, minimumAgeRule]}>
             <DatePicker format="DD/MM/YYYY" disabledDate={isTodayOrFutureDate} style={{ width: '100%' }} />
           </Form.Item>
         </Col>
